@@ -81,4 +81,6 @@ Branch `feature/offline-pdf-processor`, PR #7 (draft; not merged, not deployed).
 - Benchmark re-run → `C:\CivicRecords\Output\2026-12-07-integration-readiness` (earlier outputs untouched): 33 items,
   36 attachments, 0 skipped/failed, pages 7–532, same source hashes; ranges, per-item counts and all manifest counts
   identical to `2026-12-07-remediated`. Unresolved declaration (item 7.2, Appendix B) unchanged.
-- GitHub CI result: see the PR #7 checks (recorded in the next entry once observed).
+- GitHub CI verified 2026-11-30 for commit 508fe96 (run 46532355942, push; run 46532357825, pull_request): all four
+  jobs succeeded (ubuntu-latest and windows-latest × Python 3.11 and 3.14), each installing PyMuPDF 1.28.2 and
+  running 67 tests.
