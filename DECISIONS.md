@@ -17,3 +17,6 @@ Plan Cloudflare Workers + D1 for indexes; only build/deploy after verification. 
 
 ## 2026-11-30 — Deterministic local preprocessing boundary
 Local PDF extraction and cryptographic hashing run without LLM, network, database, or API. Item-number matches are **candidates**, never authoritative item-to-document mappings. PDF splitting requires operator-reviewed 1-based page ranges until stronger provenance-backed boundaries are established. Official sources remain canonical; downloaded meeting PDFs/extracted text must not enter Git history.
+
+## 2026-11-30 — Candidate exports versus verified records
+Automatic local draft exports may use structurally valid outline-derived ranges without human preapproval; ambiguous ranges are skipped. Exports remain explicitly unverified and are not publication-ready. External attachments require verification before inclusion as associated documents. Existing reviewed-split workflow remains separate.
