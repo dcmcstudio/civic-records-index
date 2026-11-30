@@ -30,3 +30,11 @@
   errors; report scan unaffected by invalid attachment bookmarks; nonmonotonic attachment siblings flagged;
   aggregate source byte/page limits in all entry points; broader Git exclusions for generated packages.
 - 22 new synthetic regression tests (67 total passing locally). December 7 benchmark unchanged.
+
+## 2026-11-30 — Local Workbench MVP
+- Added `apps/workbench`: loopback-only Flask research workbench with meeting library, multi-PDF ingestion with
+  roles and source URLs, subprocess processing jobs with timeout/progress, hierarchical agenda navigation,
+  subprocess page-image previews and untrusted text view, append-only attachment review log and deduplicating
+  research-package export with a research prompt. Windows launcher and operator guide.
+- 55 synthetic workbench tests; CI runs them alongside the processor suite. Live December 7 smoke test reproduced
+  the verified baseline (33 items, 36 attachments, pages 7–532).

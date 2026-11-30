@@ -84,3 +84,36 @@ Branch `feature/offline-pdf-processor`, PR #7 (draft; not merged, not deployed).
 - GitHub CI verified 2026-11-30 for commit 508fe96 (run 46532355942, push; run 46532357825, pull_request): all four
   jobs succeeded (ubuntu-latest and windows-latest × Python 3.11 and 3.14), each installing PyMuPDF 1.28.2 and
   running 67 tests.
+
+## 2026-11-30 — Local Workbench MVP (branch `feature/local-workbench`)
+Draft PR targets `feature/offline-pdf-processor` (not merged, not deployed). Implemented by Claude.
+
+- `apps/workbench/` Flask app (Python package `apps.workbench`), launcher `apps/workbench/start-workbench.ps1`,
+  operator guide `docs/WORKBENCH_OPERATOR_GUIDE.md`. Binds 127.0.0.1 only; debug never enabled; loopback, Host,
+  Origin/Referer/Sec-Fetch-Site and per-session CSRF checks; strict CSP; no CDNs, analytics, AI or network use.
+- Data under `C:\CivicRecords\Workbench\Meetings\<id>\` (sources, runs, jobs, reviews.jsonl, exports, cache);
+  nothing in Git. Existing `C:\CivicRecords\Input|Output` untouched.
+- Processing: `tools.item_packages` subprocess per job (explicit argv, no shell, controlled env), one active job,
+  wall-clock timeout with terminate/kill, JSON progress from stderr, final JSON from stdout; states completed /
+  partial / failed / timed_out / interrupted. Previews, upload validation and supporting-text extraction run in
+  `apps.workbench.pdf_worker` subprocesses (one at a time, timeout, bounded width/pixels). No PyMuPDF calls in
+  Flask threads (the module is imported only for shared validation helpers).
+- Reviews: append-only `reviews.jsonl` (confirm / reject / associate / clear, evidence note + agenda page
+  required to confirm/associate), state `operator_confirmed` never "verified". Exports: staged, never overwrite,
+  hash-checked copies, parent+descendant selection, attachment and supporting-document dedup, research prompt.
+- Tests: `apps/workbench/tests` (55 synthetic tests; 1 symlink test skipped on Windows without symlink privilege).
+  CI workflow runs both suites. Verified locally 2026-11-30: processor 67 OK, workbench 55 OK (1 skipped).
+- Live smoke test 2026-11-30 (launcher, real browser UI + curl upload) on the December 7, 2026 agenda + AppendixC:
+  meeting `windsor-council-2026-12-07-workbench`, run `run-20261130T232125Z-3e2669` completed in 20.1 s:
+  33/33 items, 36 attachments, 0 skipped/failed, pages 7–532, 6 uncovered (1–6), 1 external candidate
+  (AppendixC → 11.8.5), 1 unresolved declaration (7.2 Appendix B). Ranges, counts and every extract hash identical
+  to `2026-12-07-remediated`. A smoke-test confirm decision was recorded then cleared (association is unreviewed);
+  export `export-20261130T232248Z-05af95` (7.2 + 11.8 with descendants + one attachment, deduplicated; AppendixC
+  copied once). Input/Output trees hash-identical before and after.
+- Smoke test found and fixed: `Referrer-Policy: no-referrer` made browsers send `Origin: null` on form posts
+  (refused by the origin check) → `same-origin`; CSS `display:flex` overrode `[hidden]`; details pane overlap.
+
+Limitations / next: no OCR; source-document removal not supported (metadata edits only); filename-based appendix
+matching; Werkzeug dev server (single local operator); parsing child processes run as the operator's user (no
+sandbox); supporting PDFs in exports are unmodified originals; no browser E2E tests in CI. Next: Gemini review of
+the workbench PR, then decide merge order (processor PR #7 into dev first).
