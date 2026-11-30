@@ -20,3 +20,13 @@ Local PDF extraction and cryptographic hashing run without LLM, network, databas
 
 ## 2026-11-30 — Candidate exports versus verified records
 Automatic local draft exports may use structurally valid outline-derived ranges without human preapproval; ambiguous ranges are skipped. Exports remain explicitly unverified and are not publication-ready. External attachments require verification before inclusion as associated documents. Existing reviewed-split workflow remains separate.
+
+## 2026-11-30 — Offline processor safety and boundary policy
+- Non-item level-1/2 bookmarks are structural boundaries that end the preceding item; destination-less or same-page
+  boundaries make the item ambiguous rather than guessed. Ambiguity is skipped with reason codes, never resolved silently.
+- Encrypted PDFs (including owner-password-only) and PDFs that require structural repair are rejected by default.
+- Outputs are staged and finalized by rename; existing outputs are never overwritten.
+- The parsed bytes are the hashed bytes, and sources are re-hashed after export; any change aborts the run.
+- Exported PDFs are stripped of links/JavaScript/embedded files and rescanned, but are not described as sanitized.
+- Extracted text is fenced and labelled untrusted. Manifest schema version 2.0 is shared by all outputs.
+- External appendix matching stays filename-based and `needs_review`; it never confirms associations.

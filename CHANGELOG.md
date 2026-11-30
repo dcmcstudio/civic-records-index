@@ -13,3 +13,13 @@
 
 ## 2026-11-30 — Item package export
 - Added bookmark-based candidate range indexing and standalone item package generator, plus synthetic tests and CLI instructions. External attachment candidates remain references. Exact branch tests and full export benchmark pending.
+
+## 2026-11-30 — Offline processor remediation
+- Structural section boundaries, nested attachment hierarchy, explicit unresolved/duplicate/invalid bookmark records.
+- `pymupdf` imports; JSON-only CLI stdout with structured errors and exit codes; progress events.
+- Input validation (disguised, malformed, corrupted, encrypted), resource limits, staged no-overwrite output,
+  checksum re-verification, active-content removal with residual scans, fenced untrusted text.
+- Parent/child items, overlap/nonmonotonic detection, appendix declaration reporting, uncovered pages, enriched
+  manifest (schema 2.0, optional meeting ID and source URLs), portable paths and Windows name safety.
+- 36 new synthetic tests (45 total passing). December 7, 2026 benchmark reproduced baseline ranges and counts.
+- `.gitignore` excludes PDFs, generated packages, caches and virtual environments.
