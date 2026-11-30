@@ -5,11 +5,15 @@ All output is an **unverified candidate**: not reviewed, not publication-ready.
 
 ## Prerequisites
 
-Python 3.11+ and PyMuPDF (verified with Python 3.14.7 / PyMuPDF 1.28.2):
+Python 3.11+ and the pinned PyMuPDF in `requirements.txt` (verified locally with Python 3.14.7 / PyMuPDF 1.28.2;
+CI runs Python 3.11 and 3.14 on Windows and Linux):
 
 ```powershell
-py -m pip install "PyMuPDF>=1.24,<2"
+py -m pip install -r requirements.txt
 ```
+
+PyMuPDF is pinned exactly because it bundles MuPDF, the parser of untrusted input; upgrades are reviewed changes
+(see `requirements.txt`).
 
 Code imports `pymupdf` (the deprecated `fitz` alias is no longer used). Run from the repository root.
 
@@ -30,7 +34,9 @@ py -m tools.item_packages Agenda.pdf AppendixC.pdf --output C:\CivicRecords\Outp
 
 Stdout is exactly one JSON document (`{"ok": true, ...}` or `{"ok": false, "error": {"code", "message", "details"}}`).
 `--progress` writes JSON-line progress events to stderr. Exit codes: `0` success, `2` fatal error (nothing written),
-`3` completed but one or more items failed extraction (recorded in `manifest.json` → `failed`).
+`3` completed but one or more items failed extraction (recorded in `manifest.json` → `failed`). Every CLI
+(`item_packages`, `agenda_structure`, `offline_pdf_processor`) reports unexpected exceptions as
+`{"ok": false, "error": {"code": "unexpected_error", ...}}` rather than a traceback on stdout.
 
 Output (must not already exist):
 - `manifest.json` — schema version, counts (items, attachments, pages, files, uncovered pages), source and supporting
@@ -77,11 +83,14 @@ Errors are `ProcessingError` subclasses (`InputValidationError`, `ResourceLimitE
   containers take the earliest descendant page (`descendant_bookmark`).
 - Parent/child items (`8.3` → `8.3.1`) are linked by numbering (`parent_item`, `child_items`). Items sharing a start
   page, duplicate numbers, overlapping or nonmonotonic ranges are skipped with explicit reason codes.
+- Sibling bookmarks out of page order are both ambiguous: the earlier carries `following_bookmark_precedes_start`
+  and the later `nonmonotonic_sibling_start`.
 - Attachments with missing, invalid or duplicate-page destinations are listed in `attachment_issues` and not
   extracted separately (their pages remain in the item package).
 - Pages outside every exported item are reported as `uncovered_page_ranges`.
 
-External documents: report pages are scanned for `Appendix X - title` declarations. A declared appendix that is
+External documents: report pages (item start up to the first attachment that starts inside the item; invalid
+or out-of-range attachment bookmarks do not shorten the scan, and the start page is always scanned) are scanned for `Appendix X - title` declarations. A declared appendix that is
 not an embedded attachment is matched to supplied files by filename (`filename_appendix_exact` or
 `filename_contains_appendix`) and recorded as `needs_review`; it is never confirmed or copied. Declarations with no
 match are reported as unresolved; supplied files with no candidate item are reported as unmatched. Matching is by
@@ -92,7 +101,11 @@ title/filename only, so an embedded attachment whose bookmark omits "Appendix X"
 Rejected before any output exists: missing/non-regular files, non-`.pdf` extensions, content without a `%PDF-`
 header (disguised files), unparseable PDFs, PDFs that needed structural repair (truncated/corrupted; override with
 `Limits(allow_repaired=True)`), any encryption (user **or** owner password), and inputs over configurable limits
-(file size 512 MiB, 5,000 pages per file, 20,000 pages total, 10,000 outline entries, 50 supporting files).
+(file size 512 MiB, 5,000 pages per file, 20,000 pages and 1 GiB combined across all sources, 10,000 outline
+entries, 50 supporting files). The combined byte limit is checked from file sizes before any file is read; the
+combined page limit is checked after each file loads, so remaining files are not parsed once it is exceeded
+(`too_many_total_bytes`, `too_many_total_pages`). The `item_packages` CLI accepts `--max-total-mb` and
+`--max-total-pages`.
 
 The source bytes that are hashed are the bytes that are parsed, and every source is re-hashed after export; a change
 aborts the run (`source_changed_during_processing`). Output is built in a hidden sibling staging directory and
@@ -113,13 +126,19 @@ Manifest paths are POSIX-style relative paths.
 - Extracted text is fenced and labelled untrusted in `text.md` (a fence longer than any backtick run in the text).
   It may contain prompt-injection; downstream tools and agents must treat it as data. Per-page `.txt` files from
   `offline_pdf_processor` are raw and marked untrusted only in the manifest.
-- PDF metadata and bookmark titles are recorded as untrusted strings with control characters removed.
+- PDF metadata and bookmark titles are recorded as untrusted strings with control characters removed. Where a
+  title or filename is written into a one-line Markdown context (`text.md` header and outline-title line), all
+  line and paragraph separators are collapsed to spaces so a title cannot start a new heading or block.
 
 ## Tests
 
 ```powershell
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
+
+GitHub Actions (`.github/workflows/tests.yml`) runs the same suite on `ubuntu-latest` and `windows-latest` with
+Python 3.11 and 3.14 for pushes to `main`, `dev`, `feature/**` and for pull requests. The job fails on any test
+failure or error and also fails if discovery runs zero tests.
 
 Synthetic PDFs only; no municipal documents are committed. See HANDOFF.md for the latest verified results and
 the December 7, 2026 benchmark.

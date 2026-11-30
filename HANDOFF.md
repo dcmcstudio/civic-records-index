@@ -61,3 +61,24 @@ AppendixC 182); no residual active-content keys in any exported package. Elapsed
 Outstanding: association of AppendixC and all ranges still require human review; no OCR; no per-page parser timeout
 or process sandbox; external matching is filename-based only; source URL not yet supplied for this meeting;
 GitHub CI for the branch not verified. Next: independent Gemini review, then operator review workbench design.
+
+## 2026-11-30 — Processor integration readiness (Gemini CONDITIONAL GO conditions)
+Branch `feature/offline-pdf-processor`, PR #7 (draft; not merged, not deployed). Implemented by Claude.
+
+- Dependency manifest: `requirements.txt` pins `pymupdf==1.28.2` (the verified version); a test fails if the
+  installed version differs.
+- CI: `.github/workflows/tests.yml` runs `unittest` on ubuntu-latest and windows-latest × Python 3.11/3.14 for
+  pushes to main/dev/feature/** and PRs; fails on any failure/error and on zero discovered tests.
+- Fixes: bookmark titles/filenames are collapsed to one line in `text.md` headers (`pdf_common.single_line`);
+  `agenda_structure` CLI returns structured JSON for unexpected exceptions and refuses existing output; report
+  declaration scan ignores out-of-range/invalid attachment starts and always includes the item start page;
+  out-of-order attachment siblings are both flagged (`nonmonotonic_sibling_start`); aggregate limits
+  (`max_total_bytes` 1 GiB checked before reading, `max_total_pages` checked after each file) enforced in all three
+  entry points via `pdf_common.load_all`; `.gitignore` now excludes `manifest.json`, `item-*/`, `attachment-*/` and
+  per-source text folders anywhere.
+- Tests: `tests/test_integration_readiness.py` (22 synthetic tests). Verified 2026-11-30 locally (Windows, Python
+  3.14.7, PyMuPDF 1.28.2): `python -m unittest discover -s tests` → 67 tests OK.
+- Benchmark re-run → `C:\CivicRecords\Output\2026-12-07-integration-readiness` (earlier outputs untouched): 33 items,
+  36 attachments, 0 skipped/failed, pages 7–532, same source hashes; ranges, per-item counts and all manifest counts
+  identical to `2026-12-07-remediated`. Unresolved declaration (item 7.2, Appendix B) unchanged.
+- GitHub CI result: see the PR #7 checks (recorded in the next entry once observed).

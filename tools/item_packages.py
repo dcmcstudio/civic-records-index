@@ -18,8 +18,8 @@ import pymupdf
 from tools.agenda_structure import ATTACHMENT_LEVEL, analyze, coverage, parse_outline
 from tools.pdf_common import (SCHEMA_VERSION, TOOL_NAME, UNTRUSTED_NOTICE, InputValidationError, Limits,
                               OutputExistsError, ProcessingError, ResourceLimitError, check_collisions, clean_text,
-                              emit, error_payload, load_pdf, posix_relpath, safe_component, save_neutralized,
-                              sha256_file, staged_output, stdout_to_stderr, untrusted_text_block,
+                              emit, error_payload, load_all, posix_relpath, safe_component, save_neutralized,
+                              sha256_file, single_line, staged_output, stdout_to_stderr, untrusted_text_block,
                               validate_meeting_id, validate_source_url, verify_unchanged)
 
 ITEM_WARNINGS = ['Check boundaries against original agenda.',
@@ -37,12 +37,12 @@ def extract(pdf, start, end, folder, source, title=None):
         part.insert_pdf(pdf, from_page=start - 1, to_page=end - 1, links=False)
         residual = save_neutralized(part, folder / 'pages.pdf')
     empty = []
-    filename = clean_text(source['filename']).replace('`', "'")
+    filename = single_line(source['filename']).replace('`', "'")
     with (folder / 'text.md').open('w', encoding='utf-8', newline='\n') as out:
         out.write(f'# Extracted text: `{filename}` physical pages {start}-{end}\n\n> {UNTRUSTED_NOTICE}\n>\n'
                   f'> Source SHA-256: {source["sha256"]}\n')
         if title:
-            out.write(f'>\n> Outline title (untrusted): {clean_text(title)[:300]}\n')
+            out.write(f'>\n> Outline title (untrusted): {single_line(title)}\n')
         for number in range(start, end + 1):
             text = pdf[number - 1].get_text('text', sort=True)
             if not text.strip():
@@ -120,16 +120,9 @@ def generate(agenda, supporting, output, *, limits=None, source_url=None, meetin
 
     sources = []
     try:
-        emit(progress, 'validate', current=0, total=len(names))
-        agenda_src = load_pdf(agenda, limits, role='agenda', source_url=source_url)
-        sources.append(agenda_src)
-        for i, path in enumerate(supporting, 1):
-            emit(progress, 'validate', current=i, total=len(names), filename=path.name)
-            sources.append(load_pdf(path, limits, role='supporting', source_url=supporting_urls.get(path.name)))
-        total_pages = sum(s.pages for s in sources)
-        if total_pages > limits.max_total_pages:
-            raise ResourceLimitError('too_many_total_pages', 'Combined pages exceed limit',
-                                     pages=total_pages, limit=limits.max_total_pages)
+        sources = load_all([(agenda, 'agenda', source_url),
+                            *((p, 'supporting', supporting_urls.get(p.name)) for p in supporting)], limits, progress)
+        agenda_src = sources[0]
         emit(progress, 'structure')
         structure = analyze(agenda_src, sources[1:])
         structure['meeting_id'] = meeting_id
@@ -261,9 +254,12 @@ def main(argv=None):
     parser.add_argument('--supporting-url', action='append', type=_url_pair, default=[], metavar='FILENAME=URL')
     parser.add_argument('--max-file-mb', type=int, default=Limits.max_file_bytes // 2 ** 20)
     parser.add_argument('--max-pages', type=int, default=Limits.max_pages)
+    parser.add_argument('--max-total-mb', type=int, default=Limits.max_total_bytes // 2 ** 20)
+    parser.add_argument('--max-total-pages', type=int, default=Limits.max_total_pages)
     parser.add_argument('--progress', action='store_true', help='Write progress events as JSON lines to stderr')
     args = parser.parse_args(argv)
-    limits = Limits(max_file_bytes=args.max_file_mb * 2 ** 20, max_pages=args.max_pages)
+    limits = Limits(max_file_bytes=args.max_file_mb * 2 ** 20, max_pages=args.max_pages,
+                    max_total_bytes=args.max_total_mb * 2 ** 20, max_total_pages=args.max_total_pages)
     progress = (lambda e: print(json.dumps(e), file=sys.stderr, flush=True)) if args.progress else None
     try:
         with stdout_to_stderr():

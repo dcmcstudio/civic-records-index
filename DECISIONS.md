@@ -30,3 +30,8 @@ Automatic local draft exports may use structurally valid outline-derived ranges 
 - Exported PDFs are stripped of links/JavaScript/embedded files and rescanned, but are not described as sanitized.
 - Extracted text is fenced and labelled untrusted. Manifest schema version 2.0 is shared by all outputs.
 - External appendix matching stays filename-based and `needs_review`; it never confirms associations.
+
+## 2026-11-30 — Pinned parser dependency and CI gate
+PyMuPDF is pinned to an exact, tested version in `requirements.txt` because it parses untrusted PDFs; upgrades are
+deliberate changes that must pass CI on Windows and Linux and a local benchmark re-run. Aggregate input limits
+(combined bytes before reading, combined pages during loading) apply to every processor entry point.

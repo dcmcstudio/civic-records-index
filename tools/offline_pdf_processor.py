@@ -12,7 +12,7 @@ from pathlib import Path
 import pymupdf
 
 from tools.pdf_common import (SCHEMA_VERSION, InputValidationError, Limits, OutputExistsError, ResourceLimitError,
-                              check_collisions, emit, error_payload, load_pdf, posix_relpath, range_issues,
+                              check_collisions, emit, error_payload, load_all, posix_relpath, range_issues,
                               safe_component, save_neutralized, sha256_file, staged_output, stdout_to_stderr,
                               verify_unchanged)
 
@@ -84,11 +84,7 @@ def process(inputs, output, ranges_path=None, *, limits=None, progress=None):
         raise OutputExistsError("output_exists", f"Output path already exists: {output}", output=str(output))
     sources = []
     try:
-        for n, path in enumerate(inputs, 1):
-            emit(progress, "validate", current=n, total=len(inputs), filename=path.name)
-            sources.append(load_pdf(path, limits))
-        if sum(s.pages for s in sources) > limits.max_total_pages:
-            raise ResourceLimitError("too_many_total_pages", "Combined pages exceed limit", limit=limits.max_total_pages)
+        sources = load_all([(path, "source", None) for path in inputs], limits, progress)
         by_name = {s.filename: s for s in sources}
         specs = load_ranges(ranges_path, {k: v.pages for k, v in by_name.items()}, limits) if ranges_path else []
         folders = [f"{s.path.stem}-{s.sha256[:8]}" for s in sources]

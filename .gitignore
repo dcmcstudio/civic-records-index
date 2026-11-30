@@ -183,3 +183,8 @@ meeting-*/
 structure.json
 .*.staging-*/
 ranges.json
+# Generated package manifests and per-item package folders (any location).
+manifest.json
+**/item-*/
+**/attachment-*/
+**/text/*-????????/

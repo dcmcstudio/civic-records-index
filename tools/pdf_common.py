@@ -69,6 +69,7 @@ class Limits:
     max_file_bytes: int = 512 * 1024 * 1024
     max_pages: int = 5000
     max_total_pages: int = 20000
+    max_total_bytes: int = 1024 * 1024 * 1024
     max_outline_entries: int = 10000
     max_supporting_files: int = 50
     max_xrefs_scanned: int = 500000
@@ -223,6 +224,43 @@ def load_pdf(path, limits=None, role='source', source_url=None):
         raise
 
 
+def check_aggregate_bytes(paths, limits):
+    """Refuse a run whose combined source size exceeds the aggregate limit before any file is read.
+    Missing files are left to load_pdf, which reports them with their own code."""
+    total = sum(Path(p).stat().st_size for p in paths if Path(p).is_file())
+    if total > limits.max_total_bytes:
+        raise ResourceLimitError('too_many_total_bytes', 'Combined source size exceeds limit',
+                                 bytes=total, limit=limits.max_total_bytes)
+    return total
+
+
+def load_all(paths_roles, limits, progress=None):
+    """Load sources in order, enforcing the aggregate byte limit up front and the aggregate page
+    limit after each file, so an over-limit run stops before the remaining files are parsed.
+    paths_roles: iterable of (path, role, source_url). On error every opened document is closed."""
+    paths_roles = list(paths_roles)
+    check_aggregate_bytes([p for p, _, _ in paths_roles], limits)
+    sources, total_pages, total_bytes = [], 0, 0
+    try:
+        for n, (path, role, url) in enumerate(paths_roles):
+            emit(progress, 'validate', current=n, total=len(paths_roles), filename=Path(path).name)
+            source = load_pdf(path, limits, role=role, source_url=url)
+            sources.append(source)
+            total_pages += source.pages
+            total_bytes += source.bytes
+            if total_pages > limits.max_total_pages:
+                raise ResourceLimitError('too_many_total_pages', 'Combined pages exceed limit',
+                                         pages=total_pages, limit=limits.max_total_pages, filename=source.filename)
+            if total_bytes > limits.max_total_bytes:
+                raise ResourceLimitError('too_many_total_bytes', 'Combined source size exceeds limit',
+                                         bytes=total_bytes, limit=limits.max_total_bytes, filename=source.filename)
+        return sources
+    except BaseException:
+        for source in sources:
+            source.close()
+        raise
+
+
 def verify_unchanged(source):
     """Re-hash the source on disk; the processed bytes must still match it."""
     try:
@@ -279,6 +317,16 @@ def save_neutralized(part, target):
 # ---------------------------------------------------------------- names and paths
 def clean_text(value):
     return _CONTROL.sub('', str(value))
+
+
+_LINE_BREAKS = re.compile(r'[\r\n\t\v\f\x85\u2028\u2029]+')
+
+
+def single_line(value, limit=300):
+    """Untrusted text for a one-line context (Markdown headers, blockquotes, logs): control
+    characters removed and every line/paragraph separator collapsed to a single space, so the
+    value cannot start a new Markdown block or forge a following header line."""
+    return clean_text(_LINE_BREAKS.sub(' ', str(value))).strip()[:limit]
 
 
 def safe_component(name, what='name'):

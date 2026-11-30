@@ -1,0 +1,10 @@
+# Runtime dependency of the offline PDF tools in tools/.
+#
+# PyMuPDF is pinned to the exact version the test suite and the December 7, 2026 benchmark were
+# verified with. It bundles MuPDF, which parses untrusted municipal PDFs, so upgrades are deliberate
+# reviewed changes: bump the pin, run the full test suite in CI (Windows + Linux) and re-run the
+# local benchmark before merging. tests/test_integration_readiness.py fails if the installed
+# version differs from this pin.
+#
+# Python: 3.11+ (CI runs 3.11 and 3.14).
+pymupdf==1.28.2

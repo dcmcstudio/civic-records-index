@@ -23,3 +23,10 @@
   manifest (schema 2.0, optional meeting ID and source URLs), portable paths and Windows name safety.
 - 36 new synthetic tests (45 total passing). December 7, 2026 benchmark reproduced baseline ranges and counts.
 - `.gitignore` excludes PDFs, generated packages, caches and virtual environments.
+
+## 2026-11-30 — Processor integration readiness
+- Pinned PyMuPDF in `requirements.txt`; added GitHub Actions unittest workflow (Windows + Linux, Python 3.11/3.14).
+- One-line handling of untrusted titles in Markdown headers; structured JSON for unexpected `agenda_structure` CLI
+  errors; report scan unaffected by invalid attachment bookmarks; nonmonotonic attachment siblings flagged;
+  aggregate source byte/page limits in all entry points; broader Git exclusions for generated packages.
+- 22 new synthetic regression tests (67 total passing locally). December 7 benchmark unchanged.

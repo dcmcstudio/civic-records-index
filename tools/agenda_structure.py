@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-from tools.pdf_common import (SCHEMA_VERSION, Limits, ProcessingError, compress_pages, error_payload, load_pdf,
+from tools.pdf_common import (SCHEMA_VERSION, Limits, ResourceLimitError, compress_pages, error_payload, load_all,
                               range_issues, sha256_file, stdout_to_stderr)
 
 ITEM = re.compile(r'^Item\s+(\d+(?:\.\d+)+)\s+(.+)$', re.I)
@@ -159,7 +159,8 @@ def _children(nodes, item_node, item, page_count):
         kind = _kind(node, nodes, item_node)
         parent = nodes[node['parent']] if node['parent'] is not None else None
         record = {'level': node['level'], 'title': node['title'], 'kind': kind, 'outline_index': node['index'],
-                  'parent_title': parent['title'] if parent and parent is not item_node else None}
+                  'parent_title': parent['title'] if parent and parent is not item_node else None,
+                  'parent_outline_index': node['parent']}
         if node['own_start'] is None:
             record.update(raw_page=node['raw_page'], derived_start_page=node['start'], issue=node['destination_issue'])
             unresolved.append(record)
@@ -187,12 +188,21 @@ def _children(nodes, item_node, item, page_count):
         record.update(start_page=start, end_page=end, issues=issues)
         resolved.append(record)
     # Siblings sharing a start page are each ambiguous, not only the earlier one.
+    latest_sibling_start = {}
     for record in resolved:
         twins = [r for r in resolved if r is not record and r['level'] == record['level']
-                 and r['start_page'] == record['start_page'] and r['parent_title'] == record['parent_title']]
+                 and r['start_page'] == record['start_page']
+                 and r['parent_outline_index'] == record['parent_outline_index']]
         if twins and 'duplicate_start_page' not in record['issues']:
             record['issues'].append('duplicate_start_page')
             record['end_page'] = None
+        # A sibling that starts before an earlier sibling (outline order) is ambiguous as well; the
+        # earlier one already carries following_bookmark_precedes_start.
+        key = (record['parent_outline_index'], record['level'])
+        previous = latest_sibling_start.get(key)
+        if previous is not None and record['start_page'] < previous:
+            record['issues'].append('nonmonotonic_sibling_start')
+        latest_sibling_start[key] = max(previous or 0, record['start_page'])
         if record['issues']:
             record['end_page'] = None
             if record['kind'] == 'attachment':
@@ -305,10 +315,19 @@ def _appendix_matches(letter, filename):
 
 
 def _report_end(item):
-    attachment_starts = [c['start_page'] for c in item['children'] if c['level'] >= ATTACHMENT_LEVEL]
+    """Last page of the item's report text, i.e. before its first attachment. Only attachment starts
+    inside the item's own range count: an invalid or out-of-range attachment bookmark must not
+    shrink (or empty) the scanned report, and the scan always includes the item's start page."""
+    start, end = item['start_page'], item['end_page']
+
+    def inside(page):
+        return page is not None and start <= page <= end
+
+    attachment_starts = [c['start_page'] for c in item['children'] if c['level'] >= ATTACHMENT_LEVEL
+                         and 'outside_item_range' not in c['issues'] and inside(c['start_page'])]
     attachment_starts += [c['derived_start_page'] for c in item['unresolved_children']
-                          if c['kind'] == 'attachment_container' and c['derived_start_page'] is not None]
-    return min(attachment_starts) - 1 if attachment_starts else item['end_page']
+                          if c['kind'] == 'attachment_container' and inside(c['derived_start_page'])]
+    return max(start, min(attachment_starts) - 1) if attachment_starts else end
 
 
 def match_external(items, doc, supporting):
@@ -372,13 +391,15 @@ def analyze(agenda, supporting):
 
 
 def build(agenda, supporting, limits=None):
-    agenda_source = load_pdf(agenda, limits, role='agenda')
-    sources = []
+    limits = limits or Limits()
+    if len(supporting) > limits.max_supporting_files:
+        raise ResourceLimitError('too_many_supporting_files', 'Too many supporting files',
+                                 count=len(supporting), limit=limits.max_supporting_files)
+    sources = load_all([(agenda, 'agenda', None), *((p, 'supporting', None) for p in supporting)], limits)
     try:
-        sources = [load_pdf(p, limits, role='supporting') for p in supporting]
-        return analyze(agenda_source, sources)
+        return analyze(sources[0], sources[1:])
     finally:
-        for source in [agenda_source, *sources]:
+        for source in sources:
             source.close()
 
 
@@ -390,12 +411,15 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         with stdout_to_stderr():
-            if len(args.supporting) > Limits().max_supporting_files:
-                raise ProcessingError('too_many_supporting_files', 'Too many supporting files')
+            if args.output.exists() or args.output.is_symlink():
+                raise FileExistsError(f'Output path already exists: {args.output}')
             result = build(args.agenda, args.supporting)
             with args.output.open('x', encoding='utf-8') as f:
                 json.dump(result, f, indent=2, ensure_ascii=False)
-    except (ProcessingError, FileExistsError) as exc:
+    except FileExistsError as exc:
+        print(json.dumps({'ok': False, 'error': {'code': 'output_exists', 'message': str(exc), 'details': {}}}))
+        return 2
+    except Exception as exc:  # every failure, expected or not, yields one JSON document on stdout
         print(json.dumps({'ok': False, 'error': error_payload(exc)}))
         return 2
     print(json.dumps({'ok': True, 'items': len(result['items']),
