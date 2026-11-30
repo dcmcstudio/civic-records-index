@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import fitz
+import pymupdf
 from tools.offline_pdf_processor import candidates, process
 
 
@@ -16,7 +16,7 @@ class OfflinePdfTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as dirname:
             root = Path(dirname)
             pdf_path = root / "Agenda.pdf"
-            with fitz.open() as pdf:
+            with pymupdf.open() as pdf:
                 for line in ["8.1. Playground replacement", "Supporting report"]:
                     page = pdf.new_page()
                     page.insert_text((72, 72), line)
@@ -33,7 +33,7 @@ class OfflinePdfTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as dirname:
             root = Path(dirname)
             pdf_path = root / "a.pdf"
-            with fitz.open() as pdf:
+            with pymupdf.open() as pdf:
                 pdf.new_page()
                 pdf.save(pdf_path)
             ranges = root / "ranges.json"

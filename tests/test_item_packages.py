@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-import fitz
+import pymupdf
 from tools.item_packages import generate
 
 
@@ -10,7 +10,7 @@ class ItemPackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             agenda = root / 'agenda.pdf'
-            with fitz.open() as pdf:
+            with pymupdf.open() as pdf:
                 for i in range(5):
                     page = pdf.new_page()
                     page.insert_text((72, 72), f'Original page {i+1}')
@@ -21,7 +21,7 @@ class ItemPackageTests(unittest.TestCase):
             output = root / 'output'
             result = generate(agenda, [], output)
             self.assertEqual(len(result['items']), 2)
-            with fitz.open(output / 'item-8.1/pages.pdf') as part:
+            with pymupdf.open(output / 'item-8.1/pages.pdf') as part:
                 self.assertEqual(len(part), 2)
             self.assertIn('Original PDF page 2', (output / 'item-8.1/text.md').read_text())
             self.assertTrue((output / 'item-8.1/attachment-1/pages.pdf').exists())
@@ -32,7 +32,7 @@ class ItemPackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             agenda = root / 'agenda.pdf'
-            with fitz.open() as pdf:
+            with pymupdf.open() as pdf:
                 pdf.new_page()
                 pdf.set_toc([[1, 'Agenda', 1], [2, 'Item 8.1 First', 1], [2, 'Item 8.2 Second', 1]])
                 pdf.save(agenda)
