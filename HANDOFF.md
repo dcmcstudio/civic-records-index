@@ -24,3 +24,6 @@ Official portal/link changes; source-licence ambiguity; large PDFs; model halluc
 
 ## 2026-11-30 — Offline PDF processor branch
 Feature branch `feature/offline-pdf-processor` created from `dev` with isolated `tools/offline_pdf_processor.py`, synthetic tests, and `docs/OFFLINE_PDF_PROCESSOR.md`. No D1 migrations, public API modifications, live portal fetching, AI calls or deployments. Local prototype benchmark processed all 532 pages of the December 7, 2026 Windsor council agenda, and 3 analogous local tests passed. **GitHub branch-specific CI not yet verified.** Candidate item numbers are unverified; PDF slicing requires human-reviewed physical page ranges. Additional meeting attachments and automatic document relationships remain unverified. Draft review before merging.
+
+## 2026-11-30 — Bookmark structure and package export
+PR #7 now includes tools/agenda_structure.py and tools/item_packages.py, synthetic tests, and local export documentation. Export generates unverified per-item PDF/text/metadata and embedded attachment extracts, skips ambiguous ranges, and retains external attachment references for review. No actual export benchmark or exact-branch tests verified in this checkpoint. Next: run tests and actual full package, review malformed hierarchy and source URL provenance, then design operator review UI. No merge/deployment/API/database changes.
