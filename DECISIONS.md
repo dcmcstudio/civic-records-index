@@ -14,3 +14,6 @@ Plan Cloudflare Workers + D1 for indexes; only build/deploy after verification. 
 
 ## 2026-11-21 — Branches and agent collaboration
 `main` stable and `dev` active integration. Feature branches/PR review recommended. One writing agent at a time; shared AGENTS.md and lightweight CLAUDE.md/GEMINI.md.
+
+## 2026-11-30 — Deterministic local preprocessing boundary
+Local PDF extraction and cryptographic hashing run without LLM, network, database, or API. Item-number matches are **candidates**, never authoritative item-to-document mappings. PDF splitting requires operator-reviewed 1-based page ranges until stronger provenance-backed boundaries are established. Official sources remain canonical; downloaded meeting PDFs/extracted text must not enter Git history.
