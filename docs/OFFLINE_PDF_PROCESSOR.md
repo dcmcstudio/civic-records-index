@@ -44,3 +44,9 @@ py -m unittest discover -s tests -p "test_offline_pdf_processor.py" -v
 ```
 
 Benchmark tested manually with the public December 7, 2026 Windsor agenda: 532 pages extracted locally. Secondary Appendix C association is not yet verified.
+
+## Bookmark-aware candidate package export
+
+`py -m tools.item_packages Agenda.pdf AppendixC.pdf --output meeting-2026-12-07`
+
+Output directory must not exist. Each item folder contains pages.pdf, text.md with original physical page numbers, metadata.json and separately extracted embedded attachment folders where ranges are valid. External attachments remain unverified references, not copied into item folders. Duplicate item numbers, duplicate starts and overlapping/invalid ranges are skipped. Candidate ranges are not approved for publication. Source URLs and meeting IDs are not yet supplied by this CLI. No AI/network/database use. Run `py -m unittest discover -s tests -p "test_item_packages.py" -v` after installing PyMuPDF. Tests committed but execution not verified.
