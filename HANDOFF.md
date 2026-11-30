@@ -110,6 +110,9 @@ Draft PR targets `feature/offline-pdf-processor` (not merged, not deployed). Imp
   to `2026-12-07-remediated`. A smoke-test confirm decision was recorded then cleared (association is unreviewed);
   export `export-20261130T232248Z-05af95` (7.2 + 11.8 with descendants + one attachment, deduplicated; AppendixC
   copied once). Input/Output trees hash-identical before and after.
+- GitHub CI verified 2026-11-30 for commit b3f63b8 (run 46536603032 push, 46536641654 pull_request): all four jobs
+  (ubuntu/windows × Python 3.11/3.14) succeeded with 122 tests (67 processor + 55 workbench); the symlink test
+  skipped locally ran and passed in CI.
 - Smoke test found and fixed: `Referrer-Policy: no-referrer` made browsers send `Origin: null` on form posts
   (refused by the origin check) → `same-origin`; CSS `display:flex` overrode `[hidden]`; details pane overlap.
 
