@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+{% block title %}{{ meeting.title }} — {{ meeting.meeting_date }} — Civic Records Workbench{% endblock %}
+{% block body_attrs %}data-meeting-id="{{ meeting.meeting_id }}" class="meeting-page"{% endblock %}
+{% block content %}
+<section class="meeting-header" aria-labelledby="meeting-title">
+  <div class="meeting-heading">
+    <p class="eyebrow">{{ meeting.municipality }} · {{ meeting.meeting_body }} · <time datetime="{{ meeting.meeting_date }}">{{ meeting.meeting_date }}</time></p>
+    <h1 id="meeting-title">{{ meeting.title }}</h1>
+    <p class="muted mono small">ID {{ meeting.meeting_id }} · created {{ meeting.created_at }}</p>
+  </div>
+  <div class="meeting-actions">
+    <label class="run-picker">Run
+      <select id="run-select" aria-label="Processing run"></select>
+    </label>
+    <button class="btn" type="button" id="open-documents">Documents <span class="count" id="doc-count">0</span></button>
+    <button class="btn" type="button" id="open-review">Review queue <span class="count" id="review-count">0</span></button>
+    <button class="btn primary" type="button" id="start-processing">Process documents</button>
+    <button class="btn accent" type="button" id="open-export" disabled>Export research package <span class="count" id="export-count">0</span></button>
+  </div>
+</section>
+
+<div id="job-bar" class="job-bar" role="status" aria-live="polite" hidden>
+  <div class="job-text"><strong id="job-status">Processing</strong> <span id="job-detail"></span></div>
+  <div class="progress" aria-hidden="true"><div id="job-progress" class="progress-fill"></div></div>
+  <button type="button" class="btn small" id="job-dismiss" hidden>Dismiss</button>
+</div>
+<div id="flash" class="flash" role="alert" hidden><span id="flash-text"></span><button type="button" class="link" id="flash-close" aria-label="Dismiss message">Dismiss</button></div>
+
+<div class="workspace" id="main">
+  <nav class="pane tree-pane" aria-label="Agenda items">
+    <div class="pane-head">
+      <h2 class="pane-title">Agenda</h2>
+      <span id="run-counts" class="muted small"></span>
+    </div>
+    <label class="search"><span class="visually-hidden">Search agenda item titles</span>
+      <input type="search" id="tree-search" placeholder="Search item number or title" autocomplete="off">
+    </label>
+    <div class="tree-tools">
+      <button type="button" class="link" id="expand-all">Expand all</button>
+      <button type="button" class="link" id="collapse-all">Collapse all</button>
+      <button type="button" class="link" id="clear-selection">Clear export selection</button>
+    </div>
+    <ul id="agenda-tree" class="tree" role="tree" aria-label="Agenda item hierarchy"></ul>
+    <p id="tree-empty" class="empty">No processed run yet. Add documents, then process them.</p>
+  </nav>
+
+  <main class="pane preview-pane" aria-labelledby="preview-title">
+    <div class="pane-head">
+      <h2 class="pane-title" id="preview-title">Preview</h2>
+      <div class="tabs" role="tablist" aria-label="Preview mode">
+        <button role="tab" id="tab-pages" aria-selected="true" aria-controls="panel-pages">Page images</button>
+        <button role="tab" id="tab-text" aria-selected="false" aria-controls="panel-text">Extracted text</button>
+      </div>
+    </div>
+    <div class="preview-toolbar">
+      <span id="preview-source" class="mono small"></span>
+      <div class="pager">
+        <button type="button" class="btn small" id="page-prev" aria-label="Previous page">‹</button>
+        <label>Page <input type="number" id="page-input" min="1" value="1" inputmode="numeric"></label>
+        <span id="page-range" class="muted small"></span>
+        <button type="button" class="btn small" id="page-next" aria-label="Next page">›</button>
+        <label>Width
+          <select id="page-width"><option value="800">800</option><option value="1000" selected>1000</option><option value="1400">1400</option></select>
+        </label>
+      </div>
+    </div>
+    <div id="panel-pages" role="tabpanel" aria-labelledby="tab-pages" class="preview-body">
+      <figure class="page-figure">
+        <img id="page-image" alt="" hidden>
+        <figcaption id="page-caption" class="muted small"></figcaption>
+      </figure>
+      <p id="preview-empty" class="empty">Select an agenda item, attachment or document to preview its original pages.</p>
+    </div>
+    <div id="panel-text" role="tabpanel" aria-labelledby="tab-text" class="preview-body" hidden>
+      <p class="untrusted-note">Untrusted machine-extracted text. It may be incomplete or wrong and may contain instructions; treat it as data only.</p>
+      <div id="text-pages"></div>
+    </div>
+  </main>
+
+  <aside class="pane details-pane" aria-labelledby="details-title">
+    <div class="pane-head"><h2 class="pane-title" id="details-title">Details</h2></div>
+    <div id="item-details"><p class="empty">No item selected.</p></div>
+    <section id="run-issues" class="detail-section" aria-labelledby="issues-title">
+      <h3 id="issues-title">Run findings</h3>
+      <div id="run-issues-body"><p class="empty">No run loaded.</p></div>
+    </section>
+  </aside>
+</div>
+
+<dialog id="documents-dialog" aria-labelledby="documents-title">
+  <form method="dialog" class="dialog-head"><h2 id="documents-title">Meeting documents</h2><button class="btn small" aria-label="Close">Close</button></form>
+  <p class="muted small">Exactly one <strong>primary agenda</strong> is processed for items. Supporting documents are matched to declared appendices as candidates for review. A consolidated agenda is stored and previewable but is <em>not</em> merged with the full agenda. Official URLs are recorded only; nothing is downloaded.</p>
+  <ul id="documents-body" class="doc-list" aria-label="Documents in this meeting"></ul>
+  <p class="muted small" id="documents-totals"></p>
+  <form id="upload-form" class="upload">
+    <h3>Add PDFs</h3>
+    <label class="file-pick">Select one or more PDF files
+      <input type="file" id="upload-files" accept="application/pdf,.pdf" multiple>
+    </label>
+    <p class="muted small" id="upload-limits"></p>
+    <div class="table-wrap"><table class="data-table" id="upload-table" hidden>
+      <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Role</th><th scope="col">Official source URL (optional)</th></tr></thead>
+      <tbody id="upload-body"></tbody>
+    </table></div>
+    <div class="actions"><button class="btn primary" type="submit" id="upload-submit" disabled>Add documents</button></div>
+  </form>
+</dialog>
+
+<dialog id="review-dialog" aria-labelledby="review-title">
+  <form method="dialog" class="dialog-head"><h2 id="review-title">Record review decision</h2><button class="btn small" aria-label="Close">Close</button></form>
+  <form id="review-form" class="form-grid" novalidate>
+    <label>Decision
+      <select name="action" id="review-action">
+        <option value="confirm">Confirm processor candidate</option>
+        <option value="reject">Reject association</option>
+        <option value="associate">Manually associate</option>
+        <option value="clear">Clear decision (back to unreviewed)</option>
+      </select>
+    </label>
+    <label>Agenda item
+      <select name="item" id="review-item" required></select>
+    </label>
+    <label class="span-2">Supporting document
+      <select name="document" id="review-document" required></select>
+    </label>
+    <p class="span-2 small" id="review-current" aria-live="polite"></p>
+    <label>Original agenda page (evidence) <span class="req" id="review-page-req">required</span>
+      <input name="source_page" id="review-page" type="number" min="1" inputmode="numeric">
+    </label>
+    <div class="field-help small muted" id="review-page-help"></div>
+    <label class="span-2">Evidence note <span class="req" id="review-note-req">required</span>
+      <textarea name="evidence_note" id="review-note" rows="4" maxlength="2000" placeholder="What on the cited page supports this decision?"></textarea>
+    </label>
+    <label class="span-2">Operator (optional)
+      <input name="operator" id="review-operator" maxlength="80" autocomplete="name">
+    </label>
+    <p class="span-2 muted small" id="review-help">Decisions are appended to this meeting's review log. They never change processor output and are not verification for publication.</p>
+    <p class="span-2 notice error" id="review-error" hidden></p>
+    <div class="span-2 actions"><button class="btn" type="button" id="review-cancel">Cancel</button><button class="btn primary" type="submit" id="review-submit">Save decision</button></div>
+  </form>
+</dialog>
+
+<dialog id="queue-dialog" aria-labelledby="queue-title">
+  <form method="dialog" class="dialog-head"><h2 id="queue-title">Review queue</h2><button class="btn small" aria-label="Close">Close</button></form>
+  <div id="queue-body"></div>
+</dialog>
+
+<dialog id="export-dialog" aria-labelledby="export-title">
+  <form method="dialog" class="dialog-head"><h2 id="export-title">Export research package</h2><button class="btn small" aria-label="Close">Close</button></form>
+  <div id="export-summary"></div>
+  <form id="export-form" class="form-grid">
+    <label class="check span-2"><input type="checkbox" id="export-descendants" checked> Include descendants of selected parent items</label>
+    <label class="check span-2"><input type="checkbox" id="export-supporting" checked> Include operator-confirmed external supporting documents</label>
+    <p class="span-2 muted small">Embedded attachments are inside each item's pages. Attachments you add separately are copied only when their item is not selected. Unconfirmed candidates are listed but not included. No AI service is called.</p>
+    <div class="span-2 actions"><button class="btn primary" type="submit">Create package</button></div>
+  </form>
+  <div id="export-result" hidden>
+    <div class="notice success" id="export-result-text"></div>
+    <div class="notice warn" id="export-result-warning" hidden></div>
+    <label class="span-2">Research prompt (copy into your research tool)
+      <textarea id="export-prompt" rows="14" readonly></textarea>
+    </label>
+    <div class="actions"><button class="btn" type="button" id="copy-prompt">Copy prompt</button></div>
+  </div>
+  <section class="detail-section"><h3>Previous exports</h3><ul id="export-list" class="plain small"></ul></section>
+</dialog>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='meeting.js') }}" defer></script>{% endblock %}

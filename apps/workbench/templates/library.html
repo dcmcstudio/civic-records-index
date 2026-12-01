@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% block title %}Meeting library — Civic Records Workbench{% endblock %}
+{% block content %}
+<div class="library-layout">
+  <aside class="library-list" aria-labelledby="library-heading">
+    <h1 id="library-heading" class="pane-title">Meeting library</h1>
+    {% if meetings %}
+    <ul class="meeting-list">
+      {% for m in meetings %}
+      <li>
+        <a class="meeting-card" href="{{ url_for('workbench.meeting_page', meeting_id=m.meeting_id) }}">
+          <span class="meeting-date">{{ m.meeting_date }}</span>
+          <span class="meeting-title">{{ m.title }}</span>
+          <span class="meeting-meta">{{ m.municipality }} · {{ m.meeting_body }}</span>
+          <span class="meeting-meta mono">{{ m.meeting_id }}</span>
+          <span class="chips">
+            <span class="chip">{{ m.documents }} document{{ '' if m.documents == 1 else 's' }}</span>
+            {% if m.latest_run %}
+              <span class="chip status-{{ m.latest_run.status }}">{{ m.latest_run.status | replace('_', ' ') }}</span>
+            {% else %}
+              <span class="chip status-none">not processed</span>
+            {% endif %}
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No meetings yet. Create one to start.</p>
+    {% endif %}
+  </aside>
+
+  <main id="main" class="library-main">
+    {% if active %}
+    <div class="notice info" role="status">A processing job is running for <strong>{{ active.meeting_id }}</strong> ({{ active.progress.stage }}).</div>
+    {% endif %}
+    <section class="card" aria-labelledby="new-heading">
+      <h2 id="new-heading">New meeting workspace</h2>
+      <p class="muted">Creates a local folder under <code>{{ config.meetings_root }}</code>. Source documents, runs, reviews and exports stay on this computer and outside Git.</p>
+      {% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
+      <form method="post" action="{{ url_for('workbench.create_meeting') }}" class="form-grid">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Municipality<input name="municipality" required maxlength="120" value="{{ form.municipality if form else 'City of Windsor' }}"></label>
+        <label>Meeting body<input name="meeting_body" required maxlength="120" value="{{ form.meeting_body if form else 'City Council' }}"></label>
+        <label>Meeting date<input name="meeting_date" type="date" required value="{{ form.meeting_date if form else '' }}"></label>
+        <label class="span-2">Title<input name="title" required maxlength="300" value="{{ form.title if form else '' }}" placeholder="Regular Meeting of Council"></label>
+        <label class="span-2">Local identifier <span class="muted">(optional; lowercase letters, digits, hyphens)</span>
+          <input name="meeting_id" maxlength="64" pattern="[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?" value="{{ form.meeting_id if form else '' }}" placeholder="generated from municipality, body and date">
+        </label>
+        <div class="span-2 actions"><button class="btn primary" type="submit">Create meeting</button></div>
+      </form>
+    </section>
+    <section class="card" aria-labelledby="about-heading">
+      <h2 id="about-heading">How this workbench treats records</h2>
+      <ul class="plain">
+        <li>Source PDFs are stored unmodified and fingerprinted (SHA-256). Official URLs are recorded only; nothing is downloaded.</li>
+        <li>Item ranges, attachments and document associations are machine candidates until an operator reviews them. Operator decisions are local judgements, never verified public information.</li>
+        <li>Extracted text is untrusted and shown as plain text. Page previews are images rendered in a separate process; PDF scripts never run.</li>
+        <li>Limits: {{ config.max_file_mb }} MB per file, {{ config.max_total_mb }} MB and {{ config.max_files }} files per meeting, processing timeout {{ config.processing_timeout_seconds }} s.</li>
+      </ul>
+    </section>
+  </main>
+</div>
+{% endblock %}

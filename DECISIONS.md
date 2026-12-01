@@ -35,3 +35,22 @@ Automatic local draft exports may use structurally valid outline-derived ranges 
 PyMuPDF is pinned to an exact, tested version in `requirements.txt` because it parses untrusted PDFs; upgrades are
 deliberate changes that must pass CI on Windows and Linux and a local benchmark re-run. Aggregate input limits
 (combined bytes before reading, combined pages during loading) apply to every processor entry point.
+
+## 2026-11-30 — Local workbench boundaries
+- The workbench is a single-operator local tool: 127.0.0.1 only, no debug, CSRF/origin/host checks, strict CSP,
+  no external assets, network fetches or AI calls. It is not a service and must not be exposed.
+- The processor remains the only extraction engine; the workbench invokes it as a subprocess per job and renders
+  previews in separate worker processes, never with PyMuPDF inside web-server threads.
+- Processor runs are immutable evidence. Operator decisions live in an append-only log beside them and are labelled
+  `operator_confirmed`/`operator_associated`, never verified or publishable. Consolidated agendas are retained with
+  their role and are not merged with the full agenda.
+- Research exports are local, unverified packages; only operator-confirmed supporting documents are included.
+
+## 2026-12-01 — Workbench data placement and supporting-PDF warnings
+- Workbench data must live outside this repository and outside any Git working tree; the workbench refuses to
+  start otherwise. `.gitignore` patterns for workbench data are a second line of defence, not the control.
+- Supporting PDFs are exported as unmodified originals (their hashes are evidence) and are therefore always
+  labelled: every export records a fresh active-content scan of the copied file and warns in the index, README,
+  prompt and UI. A clean scan is reported as "not proof of safety", never as sanitized.
+- Review semantics: only processor candidates can be confirmed; other pairs are manual associations. Clearing
+  requires an existing decision; every decision records the one it supersedes. Nothing is ever rewritten.
