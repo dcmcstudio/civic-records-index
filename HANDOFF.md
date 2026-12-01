@@ -160,6 +160,10 @@ integration. Not merged, not deployed. Implemented by Claude.
   interrupted, removed staging, no stale status; no console errors. `C:\CivicRecords\Input` hash-identical; the real
   `C:\CivicRecords\Workbench` was not used. Smoke decisions were cleared in the scratch log.
 
+- GitHub CI verified 2026-12-01 for commit 7fbdb40 (run 46748606378 push, 46748612832 pull_request): all four jobs
+  (ubuntu/windows × Python 3.11/3.14) in each run succeeded with 153 tests (67 processor + 86 workbench, none
+  skipped; the Git exclusion tests ran in CI).
+
 Integration: merge PR #7 (`feature/offline-pdf-processor`) into `dev` first, then retarget PR #8 to `dev` and merge.
 Both await explicit human authorization. Remaining limitations: no OCR, no process sandbox for parsing children,
 filename-based appendix matching, Werkzeug dev server, no browser E2E tests in CI (static frontend contract tests
