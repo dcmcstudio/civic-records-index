@@ -14,3 +14,24 @@ Plan Cloudflare Workers + D1 for indexes; only build/deploy after verification. 
 
 ## 2026-11-21 — Branches and agent collaboration
 `main` stable and `dev` active integration. Feature branches/PR review recommended. One writing agent at a time; shared AGENTS.md and lightweight CLAUDE.md/GEMINI.md.
+
+## 2026-11-30 — Deterministic local preprocessing boundary
+Local PDF extraction and cryptographic hashing run without LLM, network, database, or API. Item-number matches are **candidates**, never authoritative item-to-document mappings. PDF splitting requires operator-reviewed 1-based page ranges until stronger provenance-backed boundaries are established. Official sources remain canonical; downloaded meeting PDFs/extracted text must not enter Git history.
+
+## 2026-11-30 — Candidate exports versus verified records
+Automatic local draft exports may use structurally valid outline-derived ranges without human preapproval; ambiguous ranges are skipped. Exports remain explicitly unverified and are not publication-ready. External attachments require verification before inclusion as associated documents. Existing reviewed-split workflow remains separate.
+
+## 2026-11-30 — Offline processor safety and boundary policy
+- Non-item level-1/2 bookmarks are structural boundaries that end the preceding item; destination-less or same-page
+  boundaries make the item ambiguous rather than guessed. Ambiguity is skipped with reason codes, never resolved silently.
+- Encrypted PDFs (including owner-password-only) and PDFs that require structural repair are rejected by default.
+- Outputs are staged and finalized by rename; existing outputs are never overwritten.
+- The parsed bytes are the hashed bytes, and sources are re-hashed after export; any change aborts the run.
+- Exported PDFs are stripped of links/JavaScript/embedded files and rescanned, but are not described as sanitized.
+- Extracted text is fenced and labelled untrusted. Manifest schema version 2.0 is shared by all outputs.
+- External appendix matching stays filename-based and `needs_review`; it never confirms associations.
+
+## 2026-11-30 — Pinned parser dependency and CI gate
+PyMuPDF is pinned to an exact, tested version in `requirements.txt` because it parses untrusted PDFs; upgrades are
+deliberate changes that must pass CI on Windows and Linux and a local benchmark re-run. Aggregate input limits
+(combined bytes before reading, combined pages during loading) apply to every processor entry point.

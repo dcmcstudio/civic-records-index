@@ -21,3 +21,66 @@ Prior local proof-of-concept ZIP was generated in chat, NOT committed; inspect/l
 
 ## Risks
 Official portal/link changes; source-licence ambiguity; large PDFs; model hallucination; operating costs; final meeting outcomes not yet established. No deletion or public publishing enabled.
+
+## 2026-11-30 — Offline PDF processor branch
+Feature branch `feature/offline-pdf-processor` created from `dev` with isolated `tools/offline_pdf_processor.py`, synthetic tests, and `docs/OFFLINE_PDF_PROCESSOR.md`. No D1 migrations, public API modifications, live portal fetching, AI calls or deployments. Local prototype benchmark processed all 532 pages of the December 7, 2026 Windsor council agenda, and 3 analogous local tests passed. **GitHub branch-specific CI not yet verified.** Candidate item numbers are unverified; PDF slicing requires human-reviewed physical page ranges. Additional meeting attachments and automatic document relationships remain unverified. Draft review before merging.
+
+## 2026-11-30 — Bookmark structure and package export
+PR #7 now includes tools/agenda_structure.py and tools/item_packages.py, synthetic tests, and local export documentation. Export generates unverified per-item PDF/text/metadata and embedded attachment extracts, skips ambiguous ranges, and retains external attachment references for review. No actual export benchmark or exact-branch tests verified in this checkpoint. Next: run tests and actual full package, review malformed hierarchy and source URL provenance, then design operator review UI. No merge/deployment/API/database changes.
+
+## 2026-11-30 — Offline processor remediation (Gemini CONDITIONAL GO follow-up)
+Branch `feature/offline-pdf-processor`, PR #7 (draft review; not merged, not deployed). Implemented by Claude.
+
+Implemented:
+- `tools/pdf_common.py`: structured errors with stable codes, configurable `Limits`, validated loading from hashed bytes
+  (rejects disguised, malformed, repaired/corrupted, user- and owner-password encrypted PDFs), post-run checksum
+  re-verification, staged output with no-overwrite finalization, Windows-reserved/unsafe name and case-collision
+  checks, POSIX manifest paths, link/JavaScript/embedded-file removal with residual rescans, fenced untrusted text,
+  clean JSON-only CLI stdout, PyMuPDF diagnostics captured instead of printed.
+- `tools/agenda_structure.py`: outline tree; structural (non-item) bookmarks end items; nested attachments not truncated;
+  unresolved/duplicate/invalid bookmark destinations recorded; parent/child items; nonmonotonic/overlap detection;
+  central `validate_items`; appendix declaration matching with unresolved/unmatched reporting; coverage report.
+- `tools/item_packages.py`: enriched meeting manifest, review statuses, per-item failure isolation, progress callback,
+  `--meeting-id`, `--source-url`, `--supporting-url`, `--progress`.
+- `tools/offline_pdf_processor.py`: same validation/staging/safety; ranges validated before output exists.
+- All `fitz` imports replaced with `pymupdf`. `.gitignore` blocks PDFs, generated packages, caches and venvs.
+
+Verified 2026-11-30 (Windows, Python 3.14.7, PyMuPDF 1.28.2): `python -m unittest discover -s tests` → 45 tests OK
+(9 original unchanged except the `pymupdf` import, 36 new synthetic regression tests).
+
+Benchmark, December 7, 2026 agenda → `C:\CivicRecords\Output\2026-12-07-remediated` (original benchmark untouched,
+verified by tree hash before/after). Agenda.pdf sha256 e2de8be7…6dd6a7 (532 pages); AppendixC.pdf sha256
+88d8d343…44c5f (44 pages), both re-verified after export. 33 items detected/exported, 0 skipped, 0 failed; 36
+embedded attachments, 0 attachment issues; 69 PDF / 69 MD / 35 JSON; item ranges identical to the baseline on all
+33 items (pages 7–532). Uncovered pages 1–6 (Table of Contents, Announcement). External candidate: AppendixC.pdf →
+item 11.8.5 (needs_review). New finding: item 7.2 declares "Appendix B – 2025 GovDeals Details…" (page 13) but its
+embedded attachment bookmark is titled without "Appendix B", so it is reported as an unresolved declaration.
+AppendixC.pdf outline has 2 duplicate-page and 1 nonmonotonic bookmark. Source URI keys detected (agenda 116,
+AppendixC 182); no residual active-content keys in any exported package. Elapsed 21.0 s.
+
+Outstanding: association of AppendixC and all ranges still require human review; no OCR; no per-page parser timeout
+or process sandbox; external matching is filename-based only; source URL not yet supplied for this meeting;
+GitHub CI for the branch not verified. Next: independent Gemini review, then operator review workbench design.
+
+## 2026-11-30 — Processor integration readiness (Gemini CONDITIONAL GO conditions)
+Branch `feature/offline-pdf-processor`, PR #7 (draft; not merged, not deployed). Implemented by Claude.
+
+- Dependency manifest: `requirements.txt` pins `pymupdf==1.28.2` (the verified version); a test fails if the
+  installed version differs.
+- CI: `.github/workflows/tests.yml` runs `unittest` on ubuntu-latest and windows-latest × Python 3.11/3.14 for
+  pushes to main/dev/feature/** and PRs; fails on any failure/error and on zero discovered tests.
+- Fixes: bookmark titles/filenames are collapsed to one line in `text.md` headers (`pdf_common.single_line`);
+  `agenda_structure` CLI returns structured JSON for unexpected exceptions and refuses existing output; report
+  declaration scan ignores out-of-range/invalid attachment starts and always includes the item start page;
+  out-of-order attachment siblings are both flagged (`nonmonotonic_sibling_start`); aggregate limits
+  (`max_total_bytes` 1 GiB checked before reading, `max_total_pages` checked after each file) enforced in all three
+  entry points via `pdf_common.load_all`; `.gitignore` now excludes `manifest.json`, `item-*/`, `attachment-*/` and
+  per-source text folders anywhere.
+- Tests: `tests/test_integration_readiness.py` (22 synthetic tests). Verified 2026-11-30 locally (Windows, Python
+  3.14.7, PyMuPDF 1.28.2): `python -m unittest discover -s tests` → 67 tests OK.
+- Benchmark re-run → `C:\CivicRecords\Output\2026-12-07-integration-readiness` (earlier outputs untouched): 33 items,
+  36 attachments, 0 skipped/failed, pages 7–532, same source hashes; ranges, per-item counts and all manifest counts
+  identical to `2026-12-07-remediated`. Unresolved declaration (item 7.2, Appendix B) unchanged.
+- GitHub CI verified 2026-11-30 for commit 508fe96 (run 46532355942, push; run 46532357825, pull_request): all four
+  jobs succeeded (ubuntu-latest and windows-latest × Python 3.11 and 3.14), each installing PyMuPDF 1.28.2 and
+  running 67 tests.
