@@ -2,7 +2,9 @@
 Updated: 2026-12-01
 
 ## State
-New independent public MIT-licensed repository. `main` retains original README/LICENSE/.gitignore. `dev` created for project setup. Repository operating docs established on `dev`; no application code, D1 database, automated agent or Cloudflare deployment yet.
+New independent public MIT-licensed repository. `main` retains original README/LICENSE/.gitignore (unchanged).
+As of 2026-12-01 `dev` contains the offline PDF processor (PR #7) and the local research Workbench (PR #8); see
+"Integration into dev" below. No D1 database, public API, automated agent or Cloudflare deployment yet.
 
 ## Decisions
 See DECISIONS.md and AGENTS.md. Initial architecture: Cloudflare Workers + D1 metadata/index, temporary SharePoint cache later, source-specific municipality adapters, deterministic discovery/extraction before optional LLM analysis. Public data service feeds Council Office and VoterHub through distinct consumers and authorization boundaries. A human approves public publication and cached file deletion.
@@ -168,3 +170,28 @@ Integration: merge PR #7 (`feature/offline-pdf-processor`) into `dev` first, the
 Both await explicit human authorization. Remaining limitations: no OCR, no process sandbox for parsing children,
 filename-based appendix matching, Werkzeug dev server, no browser E2E tests in CI (static frontend contract tests
 only), a forced close on Windows cannot run the atexit child cleanup (the next start recovers).
+
+## 2026-12-01 — Integration into dev (PR #7 and PR #8)
+Gemini completed the final targeted stabilization review and issued GO for both PRs; the human owner authorized
+integration in a fixed order. Performed by Claude. Not merged to `main`, not deployed; no database changes.
+
+- Pre-checks: clean tree; PR heads matched the reviewed commits (PR #7 `73798db`, PR #8 `cb43138`); all CI jobs
+  green on both.
+- PR #7 (`feature/offline-pdf-processor`) merged into `dev` with a merge commit: **`60a1d5c`**. The resulting tree is
+  identical to `73798db` (old `dev` `0b5907e` was an ancestor of the processor branch).
+- PR #8 retargeted to `dev`. Diff verified: the same 33 files (+5408/−3) as the reviewed workbench-vs-processor
+  diff — `apps/`, workbench tests, operator guide, `.gitignore`, continuity docs, and the additive
+  skipped/failed `title`/`parent_item` change in `tools/item_packages.py` with its test. Nothing else.
+- CI on the new base: retargeting does not fire `pull_request`, so PR #8 was closed and immediately reopened (with a
+  comment) to trigger run 46751475422 — 4/4 jobs succeeded, 67 + 86 tests each. Its merge tree (`062ad09`) equals the
+  tree of merging `cb43138` into current `dev`.
+- PR #8 merged into `dev` with a merge commit: **`55c94b0`** (tree `062ad09`). Dev CI for `55c94b0`: push run
+  46751817131 and pull_request run 46751831813 (draft PR #1 dev→main) — 4/4 jobs each, 67 + 86 tests. PR #7 merge
+  push run 46751313090 also succeeded.
+- Local regression on `dev` at `55c94b0` (Windows, Python 3.14.7, PyMuPDF 1.28.2, `.venv`): processor 67 OK;
+  workbench 86 OK (1 skipped — symlink privilege on Windows). 153 total.
+- Feature branches `feature/offline-pdf-processor` and `feature/local-workbench` were kept (not deleted). No other
+  PRs touched; draft PRs #1–#5 remain open.
+
+Next: operator use of the Workbench on `dev` with data root `C:\CivicRecords`; decide when `dev` is promoted to
+`main` (separate review); remaining limitations listed in the stabilization section above still apply.

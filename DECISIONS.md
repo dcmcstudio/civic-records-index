@@ -54,3 +54,11 @@ deliberate changes that must pass CI on Windows and Linux and a local benchmark 
   prompt and UI. A clean scan is reported as "not proof of safety", never as sanitized.
 - Review semantics: only processor candidates can be confirmed; other pairs are manual associations. Clearing
   requires an existing decision; every decision records the one it supersedes. Nothing is ever rewritten.
+
+## 2026-12-01 — Processor and Workbench integrated into dev
+- After Gemini's final stabilization GO and explicit human authorization, PR #7 then PR #8 were merged into `dev`
+  with merge commits (`60a1d5c`, `55c94b0`) to preserve feature-branch ancestry; feature branches are retained.
+- The Workbench on `dev` is approved for controlled, single-operator local use only. It remains unverified research
+  tooling: no deployment, no publication, no database, and `main` is unchanged until a separate promotion review.
+- A PR retargeted to a new base must have CI evidence for that base before merge; when retargeting does not trigger
+  CI, close/reopen (or an equivalent trigger) is used and the tested merge tree is compared with the final result.

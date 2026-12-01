@@ -56,3 +56,10 @@
   decision they supersede.
 - 31 new workbench regression tests (86 workbench + 67 processor). Browser smoke test on the December 7 agenda
   reproduced the baseline exactly.
+
+## 2026-12-01 — Integration into dev
+- Merged PR #7 (offline PDF processor) into `dev` (merge commit `60a1d5c`) and PR #8 (local research Workbench and
+  stabilization) into `dev` (merge commit `55c94b0`) after Gemini's final GO and human authorization.
+- CI green on the retargeted PR #8 and on `dev` (Windows + Linux, Python 3.11/3.14; 67 processor + 86 workbench
+  tests). Local regression on `dev`: 153 tests, 1 Windows symlink-permission skip.
+- No changes to `main`, no deployment, no database changes, no branches deleted.
