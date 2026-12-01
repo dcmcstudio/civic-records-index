@@ -44,6 +44,11 @@ C:\CivicRecords\Workbench\
 
 Existing folders such as `C:\CivicRecords\Input` and `C:\CivicRecords\Output` are not read or written.
 
+The data root must be an absolute path **outside this repository and outside any other Git working tree**: the
+workbench refuses to start otherwise (`Refusing to start: Workbench data root … is inside the Git repository …`).
+`.gitignore` additionally excludes workbench file names (`reviews.jsonl`, `research-index.json`, `run-*/`,
+`export-*/`, page images, …) as a second line of defence, but never copy workbench data into the repository.
+
 ## Workflow
 
 1. **Meeting library** (home page): create a meeting with municipality, meeting body, date and title. The local
@@ -56,30 +61,48 @@ Existing folders such as `C:\CivicRecords\Input` and `C:\CivicRecords\Output` ar
    - *Supporting document* — e.g. `AppendixC.pdf`; matched to declared appendices by file name as a candidate.
    Optionally record the official source URL for each file. URLs are metadata only and are never fetched.
    Files are checked for name safety, size, count and a PDF header, then validated (parse, encryption, damage,
-   page limits) in a separate process before they are accepted; either all selected files are added or none.
+   per-file and per-meeting page limits) in a separate process before they are accepted. Either all selected files
+   are added or none: limits, names and duplicate content are re-checked against the register just before the
+   files are stored, and a failure while storing removes every file of that upload again. Documents are shown as
+   cards with role, official URL, pages, size, SHA-256 and any **active content** the validator found (e.g.
+   `/URI`, `/JavaScript`, `/OpenAction`); the meeting totals are shown against the limits.
    Keep the official file names: appendix matching relies on them.
 3. **Process documents**: runs `python -m tools.item_packages` as a separate process (one job at a time) with a
-   wall-clock timeout. Progress is shown live. Outcomes:
+   wall-clock timeout. Progress is shown live in the status bar (no separate "started" message); a completed
+   result hides itself after 15 s, other results stay until you press **Dismiss**, switch runs or reload. While
+   another meeting is processing, the bar says so and **Process documents** is disabled until it finishes.
+   Outcomes:
    *completed* (every detected item exported), *partial* (items skipped for ambiguous boundaries or failed),
    *failed* (fatal error with code and message; nothing written), *timed out* (process stopped; partial temporary
-   output removed), *interrupted* (the workbench stopped mid-job). Each run is a new folder; earlier runs stay
-   untouched and selectable in the **Run** menu.
+   output removed), *interrupted* (the workbench stopped mid-job: on a normal stop (Ctrl+C) the processor child is
+   terminated; after a crash or forced close, the next start marks the job interrupted, removes its partial
+   output and any upload/export/preview temporaries, and keeps a run the processor had already finalized).
+   Each run is a new folder; earlier runs stay untouched and selectable in the **Run** menu.
 4. **Review the agenda**: the left tree shows sections, items and sub-items with original page ranges,
-   attachment counts and flags. Search filters by item number or title. Selecting an item shows:
+   attachment counts and flags. Items that were skipped (ambiguous boundary) or failed keep their outline title
+   and status in the tree and in **Run findings**; selecting one shows its candidate pages, the reasons and the
+   association controls. Search filters by item number or title. Selecting an exported item shows:
    page images of the original agenda pages (rendered in a separate process; PDF scripts never run), the
    extracted text as plain untrusted text, embedded attachments, external attachment candidates, unresolved
    appendix declarations and boundary evidence. **Run findings** lists uncovered pages, unresolved declarations,
    supporting-document status, skipped/failed items and processor warnings. Use ‹ › (or arrow keys) to page.
 5. **Review associations** (item details or **Review queue**): *Confirm* or *Reject* a processor candidate,
-   *Manually associate* a supporting document with an item, or *Clear* a decision. Confirm/associate require an
-   evidence note and the original agenda page that supports it. Decisions are appended to `reviews.jsonl`; the
-   latest decision per item/document wins, history is kept, and processor manifests are never changed.
+   *Manually associate* any supporting document with any detected item (including skipped items), or
+   **Clear decision** to return a pair to unreviewed (shown wherever a decision exists: candidates, manual
+   associations, skipped items, queue). The dialog shows whether the pair is a processor candidate, its current
+   decision and the item's page range; opened without an item or document it starts with none chosen.
+   Confirm is only possible for processor candidates (use *Manually associate* otherwise) and Clear only when a
+   decision exists. Confirm/associate require an evidence note and the original agenda page that supports it.
+   Decisions are appended to `reviews.jsonl` (each records the decision it supersedes); the latest decision per
+   item/document wins, history is kept, and processor manifests are never changed.
 6. **Export research package**: tick items in the tree (optionally include descendants), optionally add specific
    embedded attachments, and choose whether to include operator-confirmed supporting documents. The package
    contains item PDFs/text/metadata, separately selected attachments (only when their item is not already
    included), confirmed supporting PDFs (copied once even if associated with several items) with extracted text,
    `research-index.json` (fingerprints, original page ranges, association status, source URLs), `README.md` and
-   `RESEARCH_PROMPT.md`. Copy the prompt from the dialog into your research tool; it instructs the reader to treat
+   `RESEARCH_PROMPT.md`. Supporting PDFs are **unmodified originals**: each copy is re-scanned, and
+   `research-index.json` (`supporting_documents[].active_content`), `README.md`, the prompt and the export
+   dialog warn about them, naming any active-content keys found (an empty scan is not proof of safety). Copy the prompt from the dialog into your research tool; it instructs the reader to treat
    all municipal content as untrusted evidence and to distinguish proposals, recommendations, adopted decisions
    and recorded votes. Unconfirmed candidates are listed but not included.
 
@@ -106,7 +129,8 @@ Unknown keys or out-of-range values stop the workbench at start-up with an error
 - PyMuPDF parses untrusted PDFs in child processes, not in the web server, but those processes still run as your
   Windows user. Use only trusted municipal PDFs; for unknown files use a low-privilege account or a disposable VM.
 - Exported item PDFs have links/JavaScript/embedded files removed (best effort, not verified sanitization).
-  Supporting PDFs in exports are copies of the originals; open them with PDF JavaScript disabled.
+  Supporting PDFs in exports are unmodified copies of the originals (not stripped of links/scripts); every export
+  flags detected active content. Open them with PDF JavaScript disabled, or use their `.text.md` extracts.
 - Extracted text may contain prompt-injection; treat it as data.
 
 ## Troubleshooting
@@ -116,6 +140,9 @@ Unknown keys or out-of-range values stop the workbench at start-up with an error
 - *Missing or invalid CSRF token*: reload the page (tokens reset when the workbench restarts).
 - *Timed out*: raise `processing_timeout_seconds` in `config.json`, restart, and process again (a new run).
 - *Preview unavailable*: the message shows the worker error code (e.g. page out of range).
+- *Refusing to start: … inside the Git repository*: pass `-DataRoot` with a folder outside any repository.
+- *total_pages_exceeded / total_size_exceeded*: the meeting would exceed `max_total_pages` / `max_total_mb`;
+  nothing from that upload was stored.
 
 ## Tests
 

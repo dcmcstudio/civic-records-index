@@ -105,6 +105,9 @@ def record(config, meeting_id, payload):
                              'Confirming or associating requires an evidence note and the original agenda page', 400)
     candidates = [c for i in manifest.get('items', []) if i['item'] == item
                   for c in _item_candidates(config, meeting_id, run_id, item) if c['filename'] == filename]
+    if action == 'confirm' and not candidates:
+        raise WorkbenchError('not_a_candidate', 'Only a processor candidate can be confirmed; use a manual '
+                             'association for this item and document', 400)
     operator = payload.get('operator')
     operator = ' '.join(operator.split())[:80] if isinstance(operator, str) else None
     entry = {'schema': 'civic-records-index/workbench-review', 'schema_version': '1.0',
@@ -117,8 +120,12 @@ def record(config, meeting_id, payload):
              'evidence_note': note, 'source_page': page, 'page_reference': 'agenda_physical_1_based',
              'operator': operator or None,
              'publication_status': 'not_verified_not_for_publication'}
-    line = json.dumps(entry, ensure_ascii=False) + '\n'
-    with _lock:
+    with _lock:  # the latest decision is read and the new one appended under one lock
+        previous = current_state(config, meeting_id).get(entry['association_key'])
+        if action == 'clear' and (previous is None or previous['state'] == 'unreviewed'):
+            raise WorkbenchError('nothing_to_clear', 'This item and document have no decision to clear', 409)
+        entry['supersedes_review_id'] = previous['review_id'] if previous else None
+        line = json.dumps(entry, ensure_ascii=False) + '\n'
         with _path(config, meeting_id).open('a', encoding='utf-8', newline='\n') as stream:
             stream.write(line)
             stream.flush()
@@ -156,6 +163,7 @@ def overview(config, meeting_id, run_id):
                      'source_url': d.get('source_url')} for d in documents.values() if d['sha256'] not in associated_docs]
     unresolved = [c for c in candidates if c['state'] == 'unreviewed']
     return {'candidates': candidates, 'manual_associations': manual, 'unassociated_documents': unassociated,
+            'decisions': {key: d for key, d in state.items() if d['state'] != 'unreviewed'},
             'unresolved_candidates': unresolved,
             'unresolved_appendix_declarations': manifest.get('unresolved_appendix_declarations', []),
             'counts': {'candidates': len(candidates), 'unresolved_candidates': len(unresolved),

@@ -39,6 +39,9 @@ class ItemPackageTests(unittest.TestCase):
             result = generate(agenda, [], root / 'out')
             self.assertEqual(len(result['items']), 0)
             self.assertEqual(len(result['skipped']), 2)
+            # Skipped items keep their outline title and parent so reviewers can identify them.
+            self.assertEqual([(s['item'], s['title'], s['parent_item']) for s in result['skipped']],
+                             [('8.1', 'First', None), ('8.2', 'Second', None)])
 
 
 if __name__ == '__main__':

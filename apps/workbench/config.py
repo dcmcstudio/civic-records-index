@@ -84,8 +84,40 @@ def default_data_root() -> Path:
     return Path('C:/CivicRecords') if os.name == 'nt' else Path.home() / 'CivicRecords'
 
 
+def _git_worktree_containing(path: Path) -> Path | None:
+    """The nearest ancestor of `path` (inclusive) that is a Git working tree (has a .git folder or
+    file), or None. Works for paths that do not exist yet."""
+    for candidate in (path, *path.parents):
+        try:
+            if (candidate / '.git').exists():
+                return candidate
+        except OSError:
+            continue
+    return None
+
+
+def check_data_root(root, repo_root=REPO_ROOT) -> Path:
+    """Refuse data locations where meeting PDFs, extracts and review logs could be committed:
+    inside this repository, inside any other Git working tree, or containing the repository."""
+    root = Path(root).expanduser()
+    if not root.is_absolute():
+        raise ValueError(f'Workbench data root must be an absolute path: {root}')
+    resolved = root.resolve()
+    repo = Path(repo_root).resolve()
+    if resolved == repo or resolved.is_relative_to(repo):
+        raise ValueError(f'Workbench data root {resolved} is inside the Git repository {repo}; '
+                         'choose a folder outside it (default C:\\CivicRecords)')
+    if repo.is_relative_to(resolved / 'Workbench'):
+        raise ValueError(f'Workbench data root {resolved} would place workbench data around the repository {repo}')
+    worktree = _git_worktree_containing(resolved)
+    if worktree is not None:
+        raise ValueError(f'Workbench data root {resolved} is inside the Git working tree {worktree}; '
+                         'choose a folder outside any repository')
+    return resolved
+
+
 def load_config(data_root=None, **overrides) -> WorkbenchConfig:
-    root = Path(data_root) if data_root else default_data_root()
+    root = check_data_root(Path(data_root) if data_root else default_data_root())
     config = WorkbenchConfig(data_root=root)
     path = config.workbench_root / 'config.json'
     values = {}

@@ -139,7 +139,8 @@ def generate(agenda, supporting, output, *, limits=None, source_url=None, meetin
                 emit(progress, 'item', current=n, total=len(items), item=item['item'])
                 number, start, end = item['item'], item['start_page'], item['end_page']
                 if not item['exportable']:
-                    skipped.append({'item': number, 'reason': 'ambiguous or invalid boundary',
+                    skipped.append({'item': number, 'title': item['title'], 'parent_item': item['parent_item'],
+                                    'reason': 'ambiguous or invalid boundary',
                                     'issues': item['export_issues'], 'start_page': start, 'end_page': end})
                     continue
                 folder = stage / ('item-' + number)
@@ -165,7 +166,8 @@ def generate(agenda, supporting, output, *, limits=None, source_url=None, meetin
                     if fail_fast:
                         raise
                     shutil.rmtree(folder, ignore_errors=True)
-                    failed.append({'item': number, 'start_page': start, 'end_page': end, 'error': error_payload(exc)})
+                    failed.append({'item': number, 'title': item['title'], 'parent_item': item['parent_item'],
+                                   'start_page': start, 'end_page': end, 'error': error_payload(exc)})
                     continue
                 exported.append({'item': number, 'title': item['title'], 'folder': posix_relpath(folder, stage),
                                  'start_page': start, 'end_page': end, 'status': meta['status'],

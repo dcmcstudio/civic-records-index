@@ -85,8 +85,9 @@ def api_meeting(meeting_id):
                                                        'processing_timeout_seconds')}}
     if run_id:
         manifest = workspace.load_manifest(config, meeting_id, run_id)
-        data['run'] = workspace.run_summary(manifest)
-        data['tree'] = workspace.agenda_tree(manifest)
+        titles = workspace.structure_titles(config, meeting_id, run_id)
+        data['run'] = workspace.run_summary(manifest, titles)
+        data['tree'] = workspace.agenda_tree(manifest, titles)
         data['review'] = reviews.overview(config, meeting_id, run_id)
     return ok(**data)
 

@@ -23,6 +23,7 @@ import re
 import secrets
 import shutil
 import stat
+import sys
 import threading
 from pathlib import Path
 
@@ -325,25 +326,123 @@ def ingest_documents(config, meeting_id, uploads, inspect=None):
                                      409, sha256=doc['sha256'])
             hashes.append(doc['sha256'])
         if inspect is not None:
+            page_budget = config.max_total_pages - sum(d.get('pages') or 0 for d in existing)
             for doc in planned:
                 info = inspect(staging / doc['filename'], doc)
-                doc['pages'] = info.get('pages')
+                pages = info.get('pages')
+                if type(pages) is not int or pages < 1:
+                    raise WorkbenchError('invalid_pdf', f'{doc["filename"]} reported no pages', 400)
                 if info.get('sha256') and info['sha256'] != doc['sha256']:
                     raise WorkbenchError('source_changed', f'{doc["filename"]} changed during validation', 409)
+                if pages > config.max_pages_per_file:
+                    raise WorkbenchError('too_many_pages', f'{doc["filename"]} has {pages} pages; the limit is '
+                                         f'{config.max_pages_per_file} per file', 413)
+                page_budget -= pages
+                if page_budget < 0:
+                    raise WorkbenchError('total_pages_exceeded',
+                                         f'Documents for this meeting would exceed {config.max_total_pages} pages', 413)
+                doc['pages'] = pages
+                doc['active_content_detected'] = _active_summary(info.get('active_content_detected'))
         with _write_lock:
+            # Re-check everything against the register as it is now: another upload may have
+            # completed while these files were being validated.
             current = load_sources(config, meeting_id)
-            check_collisions([d['filename'] for d in current] + names, 'document file name')
-            check_roles(current + planned)
-            for doc in planned:
-                final = resolve_within(folder, 'sources', doc['filename'])
-                if final.exists():
-                    raise WorkbenchError('duplicate_filename', f'{doc["filename"]} already exists', 409)
-                os.rename(staging / doc['filename'], final)
-                os.chmod(final, stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
-            save_sources(config, meeting_id, current + planned)
+            _check_against(config, current, planned)
+            moved = []
+            try:
+                for doc in planned:
+                    final = resolve_within(folder, 'sources', doc['filename'])
+                    if final.exists():
+                        raise WorkbenchError('duplicate_filename', f'{doc["filename"]} already exists', 409)
+                    os.rename(staging / doc['filename'], final)
+                    moved.append(final)
+                    os.chmod(final, stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
+                save_sources(config, meeting_id, current + planned)
+            except BaseException:
+                for path in moved:  # all or nothing: no unregistered file is left in sources/
+                    _remove_readonly(path)
+                raise
         return planned
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        rmtree(staging)
+
+
+def _active_summary(detected):
+    """Compact record of active-content keys found by the validation worker (detection only)."""
+    keys = (detected or {}).get('keys', {}) if isinstance(detected, dict) else {}
+    return {'keys': {str(k)[:40]: int(v) for k, v in list(keys.items())[:40] if isinstance(v, int)},
+            'scanned': isinstance(detected, dict)}
+
+
+def _check_against(config, current, planned):
+    names = [d['filename'] for d in planned]
+    try:
+        check_collisions([d['filename'] for d in current] + names, 'document file name')
+    except InputValidationError:
+        raise WorkbenchError('duplicate_filename', 'A document with the same name (ignoring case) already exists', 409,
+                             filenames=names) from None
+    check_roles(current + planned)
+    if len(current) + len(planned) > config.max_files:
+        raise WorkbenchError('too_many_files', f'A meeting may hold at most {config.max_files} documents', 400)
+    if sum(d['bytes'] for d in current + planned) > config.max_total_bytes:
+        raise WorkbenchError('total_size_exceeded', f'Documents for this meeting would exceed {config.max_total_mb} MB', 413)
+    if sum(d.get('pages') or 0 for d in current + planned) > config.max_total_pages:
+        raise WorkbenchError('total_pages_exceeded',
+                             f'Documents for this meeting would exceed {config.max_total_pages} pages', 413)
+    hashes = {d['sha256'] for d in current}
+    for doc in planned:
+        if doc['sha256'] in hashes:
+            raise WorkbenchError('duplicate_content', f'{doc["filename"]} has the same content as another document',
+                                 409, sha256=doc['sha256'])
+
+
+def _remove_readonly(path):
+    try:
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def _force_remove(func, path, _exc_info):
+    """shutil.rmtree error hook: clear the Windows read-only attribute and retry once."""
+    try:
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+        func(path)
+    except OSError:
+        pass
+
+
+def rmtree(path):
+    """Remove a private temporary tree, clearing read-only attributes; never raises."""
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_force_remove)
+    else:  # pragma: no cover - Python 3.11
+        shutil.rmtree(path, onerror=_force_remove)
+
+
+def cleanup_interrupted(config, meeting_folder: Path) -> list[str]:
+    """Remove private temporary files a stopped workbench (or a killed worker) may have left in a
+    meeting workspace: upload staging folders, export staging folders and partial preview images.
+    Registered sources, runs, exports, reviews and job records are never touched."""
+    removed = []
+    targets = [(meeting_folder / 'sources', '.incoming-*', True),
+               (meeting_folder / 'exports', '.export-*.staging', True),
+               (meeting_folder / 'cache' / 'previews', '*.tmp', False),
+               (meeting_folder / 'jobs', '.job-*.tmp', False),
+               (meeting_folder, '.*.tmp', False)]
+    for parent, pattern, is_dir in targets:
+        if not parent.is_dir() or _is_link(parent):
+            continue
+        for path in parent.glob(pattern):
+            if _is_link(path) or path.is_dir() != is_dir:
+                continue
+            if is_dir:
+                rmtree(path)
+            else:
+                _remove_readonly(path)
+            removed.append(path.relative_to(meeting_folder).as_posix())
+    return removed
 
 
 def update_document(config, meeting_id, filename, role=None, source_url=None):

@@ -22,8 +22,9 @@
 <div id="job-bar" class="job-bar" role="status" aria-live="polite" hidden>
   <div class="job-text"><strong id="job-status">Processing</strong> <span id="job-detail"></span></div>
   <div class="progress" aria-hidden="true"><div id="job-progress" class="progress-fill"></div></div>
+  <button type="button" class="btn small" id="job-dismiss" hidden>Dismiss</button>
 </div>
-<div id="flash" class="flash" role="alert" hidden></div>
+<div id="flash" class="flash" role="alert" hidden><span id="flash-text"></span><button type="button" class="link" id="flash-close" aria-label="Dismiss message">Dismiss</button></div>
 
 <div class="workspace" id="main">
   <nav class="pane tree-pane" aria-label="Agenda items">
@@ -89,12 +90,8 @@
 <dialog id="documents-dialog" aria-labelledby="documents-title">
   <form method="dialog" class="dialog-head"><h2 id="documents-title">Meeting documents</h2><button class="btn small" aria-label="Close">Close</button></form>
   <p class="muted small">Exactly one <strong>primary agenda</strong> is processed for items. Supporting documents are matched to declared appendices as candidates for review. A consolidated agenda is stored and previewable but is <em>not</em> merged with the full agenda. Official URLs are recorded only; nothing is downloaded.</p>
-  <div class="table-wrap">
-    <table class="data-table">
-      <thead><tr><th scope="col">File</th><th scope="col">Role</th><th scope="col">Official source URL</th><th scope="col">Pages</th><th scope="col">Size</th><th scope="col">SHA-256</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
-      <tbody id="documents-body"></tbody>
-    </table>
-  </div>
+  <ul id="documents-body" class="doc-list" aria-label="Documents in this meeting"></ul>
+  <p class="muted small" id="documents-totals"></p>
   <form id="upload-form" class="upload">
     <h3>Add PDFs</h3>
     <label class="file-pick">Select one or more PDF files
@@ -111,32 +108,35 @@
 
 <dialog id="review-dialog" aria-labelledby="review-title">
   <form method="dialog" class="dialog-head"><h2 id="review-title">Record review decision</h2><button class="btn small" aria-label="Close">Close</button></form>
-  <form id="review-form" class="form-grid">
+  <form id="review-form" class="form-grid" novalidate>
     <label>Decision
       <select name="action" id="review-action">
-        <option value="confirm">Confirm association</option>
+        <option value="confirm">Confirm processor candidate</option>
         <option value="reject">Reject association</option>
         <option value="associate">Manually associate</option>
         <option value="clear">Clear decision (back to unreviewed)</option>
       </select>
     </label>
     <label>Agenda item
-      <select name="item" id="review-item"></select>
+      <select name="item" id="review-item" required></select>
     </label>
-    <label>Supporting document
-      <select name="document" id="review-document"></select>
+    <label class="span-2">Supporting document
+      <select name="document" id="review-document" required></select>
     </label>
-    <label>Original agenda page (evidence)
+    <p class="span-2 small" id="review-current" aria-live="polite"></p>
+    <label>Original agenda page (evidence) <span class="req" id="review-page-req">required</span>
       <input name="source_page" id="review-page" type="number" min="1" inputmode="numeric">
     </label>
-    <label class="span-2">Evidence note
+    <div class="field-help small muted" id="review-page-help"></div>
+    <label class="span-2">Evidence note <span class="req" id="review-note-req">required</span>
       <textarea name="evidence_note" id="review-note" rows="4" maxlength="2000" placeholder="What on the cited page supports this decision?"></textarea>
     </label>
     <label class="span-2">Operator (optional)
       <input name="operator" id="review-operator" maxlength="80" autocomplete="name">
     </label>
-    <p class="span-2 muted small">Decisions are appended to this meeting's review log. They never change processor output and are not verification for publication.</p>
-    <div class="span-2 actions"><button class="btn primary" type="submit">Save decision</button></div>
+    <p class="span-2 muted small" id="review-help">Decisions are appended to this meeting's review log. They never change processor output and are not verification for publication.</p>
+    <p class="span-2 notice error" id="review-error" hidden></p>
+    <div class="span-2 actions"><button class="btn" type="button" id="review-cancel">Cancel</button><button class="btn primary" type="submit" id="review-submit">Save decision</button></div>
   </form>
 </dialog>
 
@@ -156,6 +156,7 @@
   </form>
   <div id="export-result" hidden>
     <div class="notice success" id="export-result-text"></div>
+    <div class="notice warn" id="export-result-warning" hidden></div>
     <label class="span-2">Research prompt (copy into your research tool)
       <textarea id="export-prompt" rows="14" readonly></textarea>
     </label>

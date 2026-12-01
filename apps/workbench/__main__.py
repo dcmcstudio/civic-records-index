@@ -27,7 +27,11 @@ def main(argv=None):
         print('Refusing to start: FLASK_DEBUG is set. The workbench never runs in debug mode.', file=sys.stderr)
         return 2
     overrides = {'port': args.port} if args.port else {}
-    config = load_config(args.data_root, **overrides)
+    try:
+        config = load_config(args.data_root, **overrides)
+    except ValueError as exc:
+        print(f'Refusing to start: {exc}', file=sys.stderr)
+        return 2
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
     app = create_app(config)
     url = f'http://{HOST}:{config.port}/'

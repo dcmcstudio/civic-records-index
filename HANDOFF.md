@@ -1,5 +1,5 @@
 # Engineering handoff — Civic Records Index
-Updated: 2026-11-21
+Updated: 2026-12-01
 
 ## State
 New independent public MIT-licensed repository. `main` retains original README/LICENSE/.gitignore. `dev` created for project setup. Repository operating docs established on `dev`; no application code, D1 database, automated agent or Cloudflare deployment yet.
@@ -120,3 +120,47 @@ Limitations / next: no OCR; source-document removal not supported (metadata edit
 matching; Werkzeug dev server (single local operator); parsing child processes run as the operator's user (no
 sandbox); supporting PDFs in exports are unmodified originals; no browser E2E tests in CI. Next: Gemini review of
 the workbench PR, then decide merge order (processor PR #7 into dev first).
+
+## 2026-12-01 — Workbench stabilization (branch `feature/local-workbench`, PR #8)
+Gemini approved PR #7 and PR #8 for integration and controlled local use; this is the final stabilization before
+integration. Not merged, not deployed. Implemented by Claude.
+
+- Data root: `config.check_data_root` refuses relative paths, the repository, any Git working tree (`.git` folder
+  or file in any ancestor) and roots whose `Workbench/` would contain the repository; enforced in `load_config`,
+  `create_app` (hand-built configs) and the CLI (exit 2, clean message).
+- `.gitignore`: workbench data names (`**/Workbench/Meetings/`, `meeting.json`, `sources.json`, `reviews.jsonl`,
+  `research-index.json`, `RESEARCH_PROMPT.md`, `run-*/`, `job-*.json`, `export-*/`, staging/temp names, `*.text.md`,
+  raster images, `config.json`). Not `Workbench/` alone: Git on Windows is case-insensitive and it would match
+  `apps/workbench/`. Test asserts `git ls-files -ci --exclude-standard` is empty.
+- Exports: each supporting PDF copy is re-scanned by the worker (`info`); `active_content` {scanned, detected,
+  keys, neutralized: false, warning} in `research-index.json`, a README section, a prompt note, and
+  `supporting_active_content` in the API result/dialog. Upload also records `active_content_detected` per document.
+- Uploads (`storage.ingest_documents`): per-file and aggregate page limits from worker page counts; register
+  re-checked under the write lock (names, roles, count, bytes, pages, duplicate content); rename/register failure
+  removes all files already moved (read-only attribute cleared); version-aware `rmtree` helper.
+- Interrupted processes: `JobManager.recover` calls `storage.cleanup_interrupted` per meeting (`.incoming-*`,
+  `.export-*.staging`, preview `*.tmp`, atomic-write temps), removes processor staging, keeps finalized runs
+  (`run_available`); `JobManager.shutdown` (atexit) terminates the active child and records `interrupted`.
+- Reviews: `confirm` only for processor candidates (`not_a_candidate`); `clear` only with an existing decision
+  (`nothing_to_clear`, checked under the log lock); `supersedes_review_id`; overview exposes `decisions`.
+- Titles: processor skipped/failed manifest entries now carry `title` and `parent_item` (additive, schema 2.0;
+  this processor change ships with PR #8). Workbench falls back to `structure.json` for older runs.
+- UI: document cards; review dialog (placeholders, candidate/current-decision context, page range hint, inline
+  errors, Cancel); Clear decision buttons; skipped-item details with association; job bar auto-hide/Dismiss,
+  5-error polling back-off, other-meeting busy state; flash dismiss.
+- Tests: `apps/workbench/tests/test_workbench_stabilization.py` (31). Verified locally 2026-12-01 (Windows, Python
+  3.14.7, PyMuPDF 1.28.2): processor 67 OK; workbench 86 OK (1 symlink test skipped on Windows).
+- Browser smoke test 2026-12-01 (built-in browser, scratch data root under %TEMP%, outside Git): December 7 agenda +
+  AppendixC → 33/33 items, 36 attachments, 0 skipped/failed, 6 uncovered pages, candidate AppendixC → 11.8.5,
+  unresolved 7.2 Appendix B; counts, ranges and every extract hash identical to `2026-12-07-integration-readiness`
+  (60.7 s vs 20 s earlier — data root under %TEMP% with real-time scanning; not investigated further). Verified:
+  document cards without horizontal overflow at 1400 px and 760 px; other-meeting busy state; confirm → export
+  (AppendixC flagged `/URI x182`, copy byte-identical) → clear; manual association from the queue → clear;
+  skipped items titled and associable; partial job bar Dismiss; hard kill mid-job → restart marked the job
+  interrupted, removed staging, no stale status; no console errors. `C:\CivicRecords\Input` hash-identical; the real
+  `C:\CivicRecords\Workbench` was not used. Smoke decisions were cleared in the scratch log.
+
+Integration: merge PR #7 (`feature/offline-pdf-processor`) into `dev` first, then retarget PR #8 to `dev` and merge.
+Both await explicit human authorization. Remaining limitations: no OCR, no process sandbox for parsing children,
+filename-based appendix matching, Werkzeug dev server, no browser E2E tests in CI (static frontend contract tests
+only), a forced close on Windows cannot run the atexit child cleanup (the next start recovers).

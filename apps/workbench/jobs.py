@@ -6,8 +6,9 @@ writes to a new run folder that the processor itself refuses to overwrite.
 """
 from __future__ import annotations
 
+import atexit
 import json
-import shutil
+import logging
 import subprocess
 import threading
 import time
@@ -20,6 +21,7 @@ TERMINAL = ('completed', 'partial', 'failed', 'timed_out', 'interrupted')
 MAX_STDERR_LINES = 200
 MAX_LINE = 500
 KILL_GRACE_SECONDS = 10
+log = logging.getLogger('workbench.jobs')
 
 
 def classify(returncode, result, timed_out):
@@ -50,7 +52,10 @@ class JobManager:
         self.command_override = command_override  # tests only: replaces the processor argv
         self._lock = threading.Lock()
         self._active = None
+        self._proc = None
+        self._stopping = False
         self._threads = []
+        atexit.register(self.shutdown)
 
     # ------------------------------------------------------------ state
     def _job_path(self, meeting_id, job_id):
@@ -86,15 +91,24 @@ class JobManager:
         return sorted(jobs, key=lambda j: j['job_id'], reverse=True)
 
     def recover(self):
-        """Mark jobs left 'running' by a previous workbench process as interrupted, and remove the
-        processor's private staging folder of that run (the final run folder never existed)."""
+        """Clean up after a previous workbench process that stopped unexpectedly.
+
+        Jobs left 'running' are marked interrupted and the processor's private staging folder of
+        that run is removed. A run folder that the processor finalized before it was stopped is kept
+        (and reported as available) because finalized runs are immutable evidence. Upload, export
+        and preview temporaries are removed from every meeting workspace. Returns the number of
+        interrupted jobs."""
         root = self.config.meetings_root
         if not root.is_dir():
             return 0
         count = 0
         for folder in root.iterdir():
-            if not storage.MEETING_ID.fullmatch(folder.name) or not (folder / 'jobs').is_dir():
+            if (not storage.MEETING_ID.fullmatch(folder.name) or storage._is_link(folder)
+                    or not (folder / 'meeting.json').is_file()):
                 continue
+            removed = storage.cleanup_interrupted(self.config, folder)
+            if removed:
+                log.info('Removed %d interrupted temporary path(s) in %s', len(removed), folder.name)
             for path in folder.glob('jobs/job-*.json'):
                 try:
                     job = read_json(path)
@@ -102,20 +116,44 @@ class JobManager:
                     continue
                 if job.get('status') in TERMINAL:
                     continue
-                job.update(status='interrupted', finished_at=timestamp(),
-                           error={'code': 'workbench_stopped', 'message': 'The workbench stopped while this job was running'})
                 self._cleanup_staging(folder, job.get('run_id'))
+                run_id = job.get('run_id')
+                available = bool(run_id and storage.RUN_ID.fullmatch(run_id)
+                                 and (folder / 'runs' / run_id / 'manifest.json').is_file())
+                job.update(status='interrupted', finished_at=timestamp(), run_available=available,
+                           progress=dict(job.get('progress') or {}, stage='interrupted'),
+                           error={'code': 'workbench_stopped',
+                                  'message': 'The workbench stopped while this job was running'
+                                             + ('; the processor had already finalized its run' if available
+                                                else '; partial output was removed')})
                 write_json_atomic(path, job)
                 count += 1
         return count
+
+    def shutdown(self):
+        """Stop the active processor child (called when the workbench exits) so no orphan process
+        keeps writing to a meeting workspace. The job is recorded as interrupted."""
+        proc, job = self._proc, self._active
+        if proc is None or proc.poll() is not None:
+            return False
+        self._stopping = True
+        proc.terminate()
+        try:
+            proc.wait(timeout=KILL_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        for thread in list(self._threads):
+            thread.join(timeout=KILL_GRACE_SECONDS)
+        return job is not None
 
     @staticmethod
     def _cleanup_staging(folder, run_id):
         if not run_id or not storage.RUN_ID.fullmatch(run_id):
             return
         for staging in (folder / 'runs').glob(f'.{run_id}.staging-*'):
-            if staging.is_dir() and not staging.is_symlink():
-                shutil.rmtree(staging, ignore_errors=True)
+            if staging.is_dir() and not storage._is_link(staging):
+                storage.rmtree(staging)
 
     # ------------------------------------------------------------ start
     def start(self, meeting_id):
@@ -168,6 +206,7 @@ class JobManager:
         stdout_chunks, timed_out = [], False
         try:
             proc = subprocess.Popen(job['argv'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, **popen_kwargs(self.config))
+            self._proc = proc
         except OSError as exc:
             self._finish(job, folder, None, None, False, started,
                          error={'code': 'processor_start_failed', 'message': str(exc)[:300]})
@@ -214,10 +253,15 @@ class JobManager:
         for stream in (proc.stdout, proc.stderr):
             stream.close()
         result = parse_json_stdout(b''.join(stdout_chunks)[:MAX_STDOUT_BYTES])
+        if self._stopping and not timed_out:
+            self._finish(job, folder, proc.returncode, result, False, started,
+                         error={'code': 'workbench_stopped', 'message': 'The workbench stopped while this job was running'},
+                         status='interrupted')
+            return
         self._finish(job, folder, proc.returncode, result, timed_out, started)
 
-    def _finish(self, job, folder, returncode, result, timed_out, started, error=None):
-        status, classified = ('failed', error) if error else classify(returncode, result, timed_out)
+    def _finish(self, job, folder, returncode, result, timed_out, started, error=None, status=None):
+        status, classified = (status or 'failed', error) if error else classify(returncode, result, timed_out)
         run = folder / 'runs' / job['run_id']
         manifest = run / 'manifest.json'
         if status in ('completed', 'partial') and not manifest.is_file():
@@ -240,6 +284,7 @@ class JobManager:
         finally:
             with self._lock:
                 self._active = None
+                self._proc = None
 
     def wait_idle(self, timeout=30):
         """Tests and shutdown: wait for the active job thread to finish."""

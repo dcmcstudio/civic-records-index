@@ -12,8 +12,12 @@
 
   const state = {
     data: null, runId: null, selected: null, detail: null, exportItems: new Set(), exportAttachments: new Map(),
-    preview: null, page: 1, mode: 'pages', jobTimer: null, lastJobId: null,
+    preview: null, page: 1, mode: 'pages', jobTimer: null, lastJobId: null, jobErrors: 0, jobHideTimer: null,
+    otherJobTimer: null,
   };
+  const JOB_POLL_MS = 1000;
+  const JOB_MAX_ERRORS = 5;
+  const JOB_DONE_HIDE_MS = 15000;
 
   // ------------------------------------------------------------ helpers
   function el(tag, attrs = {}, ...children) {
@@ -58,12 +62,13 @@
 
   function flash(message, ok = false) {
     const box = $('flash');
-    box.textContent = message;
+    $('flash-text').textContent = message;
     box.className = ok ? 'flash ok' : 'flash';
     box.hidden = false;
     clearTimeout(flash.timer);
     flash.timer = setTimeout(() => { box.hidden = true; }, ok ? 5000 : 12000);
   }
+  function clearFlash() { clearTimeout(flash.timer); $('flash').hidden = true; }
   const report = (err) => flash(err.code ? `${err.message} [${err.code}]` : err.message);
 
   // ------------------------------------------------------------ load
@@ -77,7 +82,10 @@
     renderTree();
     renderRunIssues();
     renderCounts();
-    if (data.active_job && data.active_job.meeting_id === MEETING) watchJob(data.active_job.job_id);
+    const active = data.active_job;
+    if (active && active.meeting_id === MEETING) watchJob(active.job_id);
+    else if (active) watchOtherMeeting(active);
+    else if (!state.jobTimer) $('start-processing').disabled = false;
     if (state.selected && data.run) selectItem(state.selected, { keepPreview: true }).catch(() => {});
   }
 
@@ -174,7 +182,7 @@
     if (li) li.setAttribute('aria-current', 'true');
     const node = findNode(number);
     if (!node || node.status !== 'exported') {
-      renderSkipped(node);
+      renderSkipped(node, keepPreview);
       return;
     }
     const detail = await api(`/api/meetings/${enc(MEETING)}/runs/${enc(state.runId)}/items/${enc(number)}`);
@@ -195,15 +203,31 @@
     return null;
   }
 
-  function renderSkipped(node) {
+  function decisionsForItem(item) {
+    return Object.values((state.data.review && state.data.review.decisions) || {}).filter((d) => d.item === item && d.state !== 'unreviewed');
+  }
+
+  function renderSkipped(node, keepPreview = false) {
+    state.detail = null;
     const box = $('item-details');
-    box.replaceChildren(el('h3', { text: 'Item needs review' }));
-    if (!node) return;
-    box.append(el('p', { class: 'detail-title' }, el('span', { class: 'tree-num', text: node.item }), human(node.status)),
-      el('p', { class: 'muted', text: `Candidate ${pages(node.start_page, node.end_page)}. No package was exported because the outline boundary is ambiguous or extraction failed.` }));
-    if (node.issues) box.append(el('ul', { class: 'plain small' }, node.issues.map((i) => el('li', { text: human(i) }))));
+    box.replaceChildren();
+    if (!node) { box.append(el('p', { class: 'empty', text: 'Item not found in this run.' })); return; }
+    box.append(el('p', { class: 'eyebrow', text: `Item ${node.item}${node.parent_item ? ` · child of ${node.parent_item}` : ''}` }),
+      el('h3', { class: 'detail-title', text: node.title || '(title unavailable — boundary needs review)' }),
+      el('div', { class: 'chips' }, chip(human(node.status), node.status), chip('no package exported', 'needs_review')),
+      el('p', { class: 'muted', text: `Candidate ${pages(node.start_page, node.end_page)}. No package was exported because ${node.status === 'failed' ? 'extraction failed' : 'the outline boundary is ambiguous'}; review the original pages.` }));
+    if (node.issues && node.issues.length) box.append(el('ul', { class: 'plain small' }, node.issues.map((i) => el('li', { text: human(i) }))));
     if (node.error) box.append(el('p', { class: 'notice error', text: `${node.error.code}: ${node.error.message}` }));
-    if (node.start_page) {
+    const decided = decisionsForItem(node.item);
+    if (decided.length) {
+      box.append(el('h3', { text: 'Association decisions' }), el('ul', { class: 'list' }, decided.map((r) => el('li', {},
+        el('div', { class: 'row' }, el('strong', { text: r.document.filename }), chip(human(r.state), r.state)),
+        r.evidence_note ? el('p', { class: 'small', text: `${r.evidence_note}${r.source_page ? ` — evidence p. ${r.source_page}` : ''}` }) : null,
+        el('div', { class: 'row-actions' }, clearButton(node.item, r.document.filename, r))))));
+    }
+    box.append(el('div', { class: 'row-actions' },
+      el('button', { type: 'button', class: 'btn small', text: 'Associate a supporting document…', onclick: () => openReview({ action: 'associate', item: node.item, page: node.start_page }) })));
+    if (node.start_page && !keepPreview) {
       setPreview({ kind: 'item', label: `Item ${node.item} (unverified range)`, filename: state.data.run.source.filename, first: node.start_page, last: node.end_page || node.start_page, item: null });
     }
   }
@@ -264,15 +288,21 @@
         el('div', { class: 'row-actions' },
           el('button', { type: 'button', class: 'btn small', text: 'Preview document', onclick: () => previewDocument(cand.filename) }),
           el('button', { type: 'button', class: 'btn small', text: 'Show declaration page', onclick: () => setPreview({ kind: 'page', label: `Declaration of Appendix ${cand.appendix}`, filename: s.source.filename, first: cand.source_page, last: cand.source_page }) }),
-          el('button', { type: 'button', class: 'btn small', text: 'Confirm', onclick: () => openReview({ action: 'confirm', item: meta.item, document: cand.filename, page: cand.source_page }) }),
-          el('button', { type: 'button', class: 'btn small danger', text: 'Reject', onclick: () => openReview({ action: 'reject', item: meta.item, document: cand.filename, page: cand.source_page }) }))));
+          status === 'operator_confirmed' ? null : el('button', { type: 'button', class: 'btn small', text: 'Confirm', onclick: () => openReview({ action: 'confirm', item: meta.item, document: cand.filename, page: cand.source_page }) }),
+          status === 'operator_rejected' ? null : el('button', { type: 'button', class: 'btn small danger', text: 'Reject', onclick: () => openReview({ action: 'reject', item: meta.item, document: cand.filename, page: cand.source_page }) }),
+          clearButton(meta.item, cand.filename, decision))));
     }
     box.append(ext);
-    const manual = (detail.reviews || []).filter((r) => r.basis === 'manual' && r.state !== 'unreviewed');
+    const candidateShas = new Set(meta.external_candidates.map((c) => c.sha256));
+    const manual = (detail.reviews || []).filter((r) => !candidateShas.has(r.document.sha256) && r.state !== 'unreviewed');
     if (manual.length) {
-      box.append(el('h3', { text: 'Manual associations' }), el('ul', { class: 'list' }, manual.map((r) => el('li', {},
+      box.append(el('h3', { text: `Manual associations (${manual.length})` }), el('ul', { class: 'list' }, manual.map((r) => el('li', {},
         el('div', { class: 'row' }, el('strong', { text: r.document.filename }), chip(human(r.state), r.state)),
-        el('p', { class: 'small', text: `${r.evidence_note} — evidence p. ${r.source_page}` })))));
+        r.evidence_note ? el('p', { class: 'small', text: `${r.evidence_note}${r.source_page ? ` — evidence p. ${r.source_page}` : ''}` }) : null,
+        el('div', { class: 'row-actions' },
+          el('button', { type: 'button', class: 'btn small', text: 'Preview document', onclick: () => previewDocument(r.document.filename) }),
+          r.source_page ? el('button', { type: 'button', class: 'btn small', text: 'Show evidence page', onclick: () => setPreview({ kind: 'page', label: `Evidence for ${r.document.filename}`, filename: s.source.filename, first: r.source_page, last: r.source_page }) }) : null,
+          clearButton(meta.item, r.document.filename, r))))));
     }
     if (meta.unresolved_appendix_declarations.length) {
       box.append(el('h3', { text: 'Unresolved appendix declarations' }), el('ul', { class: 'list' }, meta.unresolved_appendix_declarations.map((d) => el('li', {},
@@ -315,9 +345,13 @@
         el('div', { class: 'row-actions' }, el('button', { type: 'button', class: 'btn small', text: 'Preview', onclick: () => previewDocument(d.filename) }))))));
     }
     if (run.skipped.length || run.failed.length) {
-      box.append(el('h3', { text: 'Skipped or failed items' }), el('ul', { class: 'plain small' },
-        [...run.skipped.map((s) => el('li', { text: `${s.item}: skipped — ${(s.issues || []).map(human).join(', ')}` })),
-          ...run.failed.map((f) => el('li', { text: `${f.item}: failed — ${f.error && f.error.code}` }))]));
+      const row = (entry, status, reason) => el('li', {},
+        el('div', { class: 'row' }, el('strong', { text: `${entry.item} ${entry.title || '(title unavailable)'}` }), chip(status, status)),
+        el('p', { class: 'muted small', text: `${pages(entry.start_page, entry.end_page)} — ${reason}` }),
+        el('div', { class: 'row-actions' }, el('button', { type: 'button', class: 'btn small', text: 'Open item', onclick: () => selectItem(entry.item).catch(report) })));
+      box.append(el('h3', { text: `Skipped or failed items (${run.skipped.length + run.failed.length})` }), el('ul', { class: 'list' },
+        [...run.skipped.map((e) => row(e, 'skipped', (e.issues || []).map(human).join(', ') || 'ambiguous boundary')),
+          ...run.failed.map((e) => row(e, 'failed', e.error ? `${e.error.code}: ${e.error.message || ''}` : 'extraction failed'))]));
     }
     if (run.warnings.length) box.append(el('h3', { text: 'Processor warnings' }), el('ul', { class: 'plain small' }, run.warnings.map((w) => el('li', { text: w }))));
   }
@@ -410,30 +444,52 @@
   }
 
   // ------------------------------------------------------------ documents
+  function activeKeys(doc) {
+    const keys = (doc.active_content_detected && doc.active_content_detected.keys) || {};
+    return Object.keys(keys).sort();
+  }
+
   function renderDocuments() {
-    const tbody = $('documents-body');
-    tbody.replaceChildren();
+    const list = $('documents-body');
+    list.replaceChildren();
     const roles = state.data.roles;
     for (const doc of state.data.documents) {
-      const role = el('select', { 'aria-label': `Role of ${doc.filename}` }, Object.entries(roles).map(([value, label]) => el('option', { value, selected: value === doc.role, text: label })));
-      const url = el('input', { type: 'url', value: doc.source_url || '', placeholder: 'https://…', 'aria-label': `Official URL of ${doc.filename}` });
-      const save = el('button', { type: 'button', class: 'btn small', text: 'Save' });
+      const id = `doc-${doc.sha256.slice(0, 12)}`;
+      const role = el('select', { id: `${id}-role` }, Object.entries(roles).map(([value, label]) => el('option', { value, selected: value === doc.role, text: label })));
+      const url = el('input', { id: `${id}-url`, type: 'url', value: doc.source_url || '', placeholder: 'https://… (recorded only, never fetched)' });
+      const save = el('button', { type: 'button', class: 'btn small', text: 'Save changes' });
       save.addEventListener('click', async () => {
+        save.disabled = true;
         try {
           await api(`/api/meetings/${enc(MEETING)}/documents/${enc(doc.filename)}`, { json: { role: role.value, source_url: url.value } });
           flash(`Saved ${doc.filename}. Reprocess to apply role/URL changes to a new run.`, true);
           await load(state.runId);
-        } catch (err) { report(err); }
+        } catch (err) { report(err); } finally { save.disabled = false; }
       });
-      tbody.append(el('tr', {},
-        el('td', {}, el('strong', { text: doc.filename }), el('div', { class: 'muted small', text: `added ${doc.added_at}` })),
-        el('td', {}, role), el('td', {}, url), el('td', { text: doc.pages ?? '?' }), el('td', { text: bytes(doc.bytes) }),
-        el('td', { class: 'mono small', title: doc.sha256, text: `${doc.sha256.slice(0, 12)}…` }),
-        el('td', {}, save, ' ', el('button', { type: 'button', class: 'btn small', text: 'Preview', onclick: () => { $('documents-dialog').close(); previewDocument(doc.filename); } }))));
+      const keys = activeKeys(doc);
+      const flags = el('div', { class: 'chips' }, chip(human(doc.role), doc.role === 'primary_agenda' ? 'completed' : 'none'));
+      if (keys.length) flags.append(chip(`active content: ${keys.map((k) => `/${k}`).join(' ')}`, 'needs_review'));
+      list.append(el('li', { class: 'doc-card' },
+        el('div', { class: 'doc-head' },
+          el('div', { class: 'doc-name' }, el('strong', { text: doc.filename }), flags),
+          el('div', { class: 'doc-actions' }, save,
+            el('button', { type: 'button', class: 'btn small', text: 'Preview', onclick: () => { $('documents-dialog').close(); previewDocument(doc.filename); } }))),
+        el('div', { class: 'doc-fields' },
+          el('label', { for: `${id}-role` }, 'Role', role),
+          el('label', { for: `${id}-url`, class: 'doc-url' }, 'Official source URL', url)),
+        el('dl', { class: 'kv doc-facts' },
+          el('dt', { text: 'Pages' }), el('dd', { text: doc.pages ?? '?' }),
+          el('dt', { text: 'Size' }), el('dd', { text: bytes(doc.bytes) }),
+          el('dt', { text: 'Added' }), el('dd', { text: doc.added_at }),
+          el('dt', { text: 'SHA-256' }), el('dd', { class: 'mono small sha', text: doc.sha256 }))));
     }
-    if (!state.data.documents.length) tbody.append(el('tr', {}, el('td', { colspan: 7, class: 'empty', text: 'No documents yet.' })));
+    if (!state.data.documents.length) list.append(el('li', { class: 'empty', text: 'No documents yet.' }));
     const l = state.data.limits;
-    $('upload-limits').textContent = `Limits: ${l.max_file_mb} MB per file, ${l.max_total_mb} MB and ${l.max_files} files per meeting, ${l.max_pages_per_file} pages per file. Files are validated in a separate process and stored unmodified.`;
+    const docs = state.data.documents;
+    const totalBytes = docs.reduce((n, d) => n + (d.bytes || 0), 0);
+    const totalPages = docs.reduce((n, d) => n + (d.pages || 0), 0);
+    $('documents-totals').textContent = docs.length ? `${docs.length} of ${l.max_files} documents · ${bytes(totalBytes)} of ${l.max_total_mb} MB · ${totalPages} of ${l.max_total_pages} pages` : '';
+    $('upload-limits').textContent = `Limits: ${l.max_file_mb} MB and ${l.max_pages_per_file} pages per file; ${l.max_total_mb} MB, ${l.max_total_pages} pages and ${l.max_files} files per meeting. Files are validated in a separate process and stored unmodified; all selected files are added or none are.`;
   }
 
   function guessRole(name, index) {
@@ -479,63 +535,180 @@
   // ------------------------------------------------------------ processing
   async function startProcessing() {
     try {
+      $('start-processing').disabled = true;
       const { job } = await api(`/api/meetings/${enc(MEETING)}/process`, { method: 'POST' });
-      flash('Processing started in a separate process.', true);
+      clearFlash();
       watchJob(job.job_id);
-    } catch (err) { report(err); }
+    } catch (err) {
+      $('start-processing').disabled = Boolean(state.jobTimer || state.otherJobTimer);
+      report(err);
+    }
+  }
+
+  function hideJobBar() {
+    clearTimeout(state.jobHideTimer); state.jobHideTimer = null;
+    if (state.jobTimer || state.otherJobTimer) return; // never hide a job that is still running
+    $('job-bar').hidden = true;
+    $('job-dismiss').hidden = true;
+  }
+
+  function stopJobPolling() {
+    clearInterval(state.jobTimer); state.jobTimer = null;
   }
 
   function watchJob(jobId) {
     if (state.jobTimer && state.lastJobId === jobId) return;
-    clearInterval(state.jobTimer);
+    stopJobPolling();
+    clearInterval(state.otherJobTimer); state.otherJobTimer = null;
+    clearTimeout(state.jobHideTimer); state.jobHideTimer = null;
     state.lastJobId = jobId;
+    state.jobErrors = 0;
     const bar = $('job-bar');
     bar.hidden = false; bar.className = 'job-bar';
+    $('job-dismiss').hidden = true;
+    $('job-progress').style.width = '0%';
+    $('job-status').textContent = 'Processing';
+    $('job-detail').textContent = 'starting…';
     $('start-processing').disabled = true;
     const tick = async () => {
+      if (state.lastJobId !== jobId) return; // superseded by a newer job
       let job;
-      try { ({ job } = await api(`/api/meetings/${enc(MEETING)}/jobs/${enc(jobId)}`)); } catch (err) { report(err); return; }
+      try {
+        ({ job } = await api(`/api/meetings/${enc(MEETING)}/jobs/${enc(jobId)}`));
+        state.jobErrors = 0;
+      } catch (err) {
+        state.jobErrors += 1;
+        if (state.jobErrors >= JOB_MAX_ERRORS) {
+          stopJobPolling();
+          $('start-processing').disabled = false;
+          bar.className = 'job-bar done-failed';
+          $('job-status').textContent = 'Status unavailable';
+          $('job-detail').textContent = `Could not read job ${jobId}: ${err.message}. Reload the page to check its result.`;
+          $('job-dismiss').hidden = false;
+        }
+        return;
+      }
+      if (state.lastJobId !== jobId) return;
       const p = job.progress || {};
       const fraction = p.total ? Math.min(1, (p.current || 0) / p.total) : 0;
       const stageWeight = { starting: 0, validate: 0.05, structure: 0.12, item: 0.15 + 0.75 * fraction, verify: 0.93, finalize: 0.97, done: 1 };
-      $('job-progress').style.width = `${Math.round(100 * (stageWeight[p.stage] ?? 0.1))}%`;
       if (job.status === 'running') {
+        $('job-progress').style.width = `${Math.round(100 * (stageWeight[p.stage] ?? 0.1))}%`;
         $('job-status').textContent = 'Processing';
         $('job-detail').textContent = `${human(p.stage)}${p.total ? ` ${p.current}/${p.total}` : ''}${p.item ? ` · item ${p.item}` : ''}${p.filename ? ` · ${p.filename}` : ''} — ${job.run_id}`;
         return;
       }
-      clearInterval(state.jobTimer); state.jobTimer = null;
+      stopJobPolling();
       $('start-processing').disabled = false;
+      $('job-progress').style.width = job.status === 'completed' || job.status === 'partial' ? '100%' : '0%';
       bar.className = `job-bar done-${job.status}`;
       $('job-status').textContent = human(job.status);
       const s = job.stats;
       const stats = s ? ` — ${s.items_exported}/${s.items_detected} items, ${s.embedded_attachments} attachments, ${s.uncovered_pages} uncovered pages, ${s.elapsed_seconds}s` : '';
-      $('job-detail').textContent = `${job.error ? `${job.error.message} [${job.error.code}]` : 'Finished'}${stats}`;
+      $('job-detail').textContent = `${job.error ? `${job.error.message} [${job.error.code}]` : 'Finished'}${stats} — ${job.run_id}${job.finished_at ? ` · ${job.finished_at}` : ''}`;
+      $('job-dismiss').hidden = false;
+      clearFlash(); // "Processing started" no longer applies
+      if (job.status === 'completed') state.jobHideTimer = setTimeout(hideJobBar, JOB_DONE_HIDE_MS);
       if (job.run_available) await load(job.run_id);
     };
-    state.jobTimer = setInterval(tick, 1000);
+    state.jobTimer = setInterval(tick, JOB_POLL_MS);
     tick();
   }
 
+  function watchOtherMeeting(active) {
+    // Another meeting's job holds the single processing slot: say so and poll until it ends.
+    if (state.otherJobTimer) return;
+    const bar = $('job-bar');
+    bar.hidden = false; bar.className = 'job-bar';
+    $('job-dismiss').hidden = true;
+    $('job-progress').style.width = '0%';
+    $('job-status').textContent = 'Another meeting is processing';
+    $('job-detail').textContent = `${active.meeting_id} (${active.job_id}). Processing here is available when it finishes.`;
+    $('start-processing').disabled = true;
+    state.otherJobTimer = setInterval(async () => {
+      let job = null;
+      try { ({ job } = await api('/api/jobs/active')); } catch (_) { return; }
+      if (job && job.job_id === active.job_id) return;
+      clearInterval(state.otherJobTimer); state.otherJobTimer = null;
+      $('start-processing').disabled = false;
+      hideJobBar();
+      if (job && job.meeting_id !== MEETING) watchOtherMeeting(job);
+      else if (job) watchJob(job.job_id);
+    }, 2000);
+  }
+
   // ------------------------------------------------------------ reviews
-  function openReview({ action, item, document: docName, page }) {
-    const run = state.data.run;
-    if (!run) return;
-    $('review-action').value = action;
-    const items = $('review-item');
-    items.replaceChildren();
+  function allItems() {
     const all = [];
     const walk = (nodes) => nodes.forEach((n) => { if (n.item) all.push(n); walk(n.children || []); });
-    walk(state.data.tree);
-    for (const node of all) items.append(el('option', { value: node.item, selected: node.item === item, text: `${node.item} ${node.title || ''}`.slice(0, 120) }));
+    walk(state.data.tree || []);
+    return all;
+  }
+
+  function decisionFor(item, filename) {
+    const doc = state.data.documents.find((d) => d.filename === filename);
+    if (!doc || !state.data.review) return null;
+    return (state.data.review.decisions || {})[`${item}|${doc.sha256}`] || null;
+  }
+
+  function candidateFor(item, filename) {
+    return ((state.data.review && state.data.review.candidates) || []).find((c) => c.item === item && c.filename === filename) || null;
+  }
+
+  const REVIEW_HELP = {
+    confirm: 'Confirm a processor candidate: the processor matched this document to an appendix the item declares. Cite the agenda page with the declaration.',
+    reject: 'Reject: record that this document does not belong to the item. A note and page are optional.',
+    associate: 'Manually associate any supporting document with any detected item (including skipped items). Cite the agenda page that supports it.',
+    clear: 'Clear: return the pair to unreviewed. Earlier decisions stay in the log.',
+  };
+
+  function syncReviewForm() {
+    const action = $('review-action').value;
+    const item = $('review-item').value;
+    const filename = $('review-document').value;
+    const needsEvidence = action === 'confirm' || action === 'associate';
+    $('review-page-req').hidden = !needsEvidence;
+    $('review-note-req').hidden = !needsEvidence;
+    $('review-page').required = needsEvidence;
+    $('review-note').required = needsEvidence;
+    $('review-help').textContent = `${REVIEW_HELP[action]} Decisions are appended to this meeting's review log; they never change processor output and are not verification for publication.`;
+    const current = item && filename ? decisionFor(item, filename) : null;
+    const candidate = item && filename ? candidateFor(item, filename) : null;
+    const parts = [];
+    parts.push(candidate ? `Processor candidate: Appendix ${candidate.appendix} declared on agenda p. ${candidate.source_page}.` : 'Not a processor candidate (manual association).');
+    parts.push(current ? `Current decision: ${human(current.state)} (${current.recorded_at}).` : 'Current decision: unreviewed.');
+    $('review-current').textContent = item && filename ? parts.join(' ') : '';
+    let problem = '';
+    if (action === 'confirm' && item && filename && !candidate) problem = 'Only a processor candidate can be confirmed; choose "Manually associate" for this pair.';
+    if (action === 'clear' && item && filename && (!current || current.state === 'unreviewed')) problem = 'There is no decision to clear for this pair.';
+    $('review-error').textContent = problem;
+    $('review-error').hidden = !problem;
+    $('review-submit').disabled = Boolean(problem) || !item || !filename;
+    const node = item ? findNode(item) : null;
+    $('review-page-help').textContent = node && node.start_page ? `Item ${item} spans agenda ${pages(node.start_page, node.end_page)}; the agenda has ${state.data.run.source.pages} pages.` : '';
+  }
+
+  function openReview({ action, item, document: docName, page }) {
+    const run = state.data.run;
+    if (!run) { flash('Process the documents first.'); return; }
+    const supporting = state.data.documents.filter((x) => x.role === 'supporting');
+    if (!supporting.length) { flash('Add a supporting document first (Documents).'); return; }
+    $('review-action').value = action;
+    const items = $('review-item');
+    items.replaceChildren(el('option', { value: '', text: 'Choose an agenda item…', selected: !item }));
+    for (const node of allItems()) {
+      const status = node.status === 'exported' ? '' : ` [${node.status}]`;
+      items.append(el('option', { value: node.item, selected: node.item === item, text: `${node.item} ${node.title || '(title unavailable)'}${status}`.slice(0, 140) }));
+    }
     const docs = $('review-document');
-    docs.replaceChildren();
-    for (const d of state.data.documents.filter((x) => x.role === 'supporting')) docs.append(el('option', { value: d.filename, selected: d.filename === docName, text: d.filename }));
-    if (!docs.childElementCount) { flash('Add a supporting document first (Documents).'); return; }
+    docs.replaceChildren(el('option', { value: '', text: 'Choose a supporting document…', selected: !docName }));
+    for (const d of supporting) docs.append(el('option', { value: d.filename, selected: d.filename === docName, text: `${d.filename} (${d.pages ?? '?'} pages)` }));
     $('review-page').value = page || '';
     $('review-page').max = run.source.pages;
     $('review-note').value = '';
+    syncReviewForm();
     $('review-dialog').showModal();
+    (item ? (docName ? $('review-note') : docs) : items).focus();
   }
 
   async function saveReview(event) {
@@ -543,14 +716,29 @@
     const form = new FormData(event.target);
     const payload = Object.fromEntries(form.entries());
     payload.run_id = state.runId;
+    const needsEvidence = payload.action === 'confirm' || payload.action === 'associate';
+    let problem = '';
+    if (!payload.item || !payload.document) problem = 'Choose an agenda item and a supporting document.';
+    else if (needsEvidence && (!payload.source_page || payload.evidence_note.trim().length < 3)) problem = 'Confirming or associating requires the original agenda page and an evidence note.';
+    if (problem) { $('review-error').textContent = problem; $('review-error').hidden = false; return; }
+    const submit = $('review-submit');
+    submit.disabled = true;
     try {
       await api(`/api/meetings/${enc(MEETING)}/reviews`, { json: payload });
       $('review-dialog').close();
-      flash('Decision recorded in the review log (processor output unchanged).', true);
+      flash(`Decision recorded: item ${payload.item} · ${payload.document} → ${human(payload.action)} (processor output unchanged).`, true);
       await load(state.runId);
-      if (!$('queue-dialog').open) return;
-      renderQueue();
-    } catch (err) { report(err); }
+      if ($('queue-dialog').open) renderQueue();
+    } catch (err) {
+      $('review-error').textContent = err.code ? `${err.message} [${err.code}]` : err.message;
+      $('review-error').hidden = false;
+    } finally { submit.disabled = false; }
+  }
+
+  function clearButton(item, filename, decision) {
+    // "Clear" returns the pair to unreviewed; the log keeps every earlier decision.
+    if (!decision || decision.state === 'unreviewed') return null;
+    return el('button', { type: 'button', class: 'btn small', text: 'Clear decision', onclick: () => openReview({ action: 'clear', item, document: filename }) });
   }
 
   function renderQueue() {
@@ -567,8 +755,9 @@
       el('p', { class: 'quote', text: cand.declaration }),
       el('div', { class: 'row-actions' },
         el('button', { type: 'button', class: 'btn small', text: 'Open item', onclick: () => { $('queue-dialog').close(); selectItem(cand.item).catch(report); } }),
-        el('button', { type: 'button', class: 'btn small', text: 'Confirm', onclick: () => openReview({ action: 'confirm', item: cand.item, document: cand.filename, page: cand.source_page }) }),
-        el('button', { type: 'button', class: 'btn small danger', text: 'Reject', onclick: () => openReview({ action: 'reject', item: cand.item, document: cand.filename, page: cand.source_page }) }))))));
+        cand.state === 'operator_confirmed' ? null : el('button', { type: 'button', class: 'btn small', text: 'Confirm', onclick: () => openReview({ action: 'confirm', item: cand.item, document: cand.filename, page: cand.source_page }) }),
+        cand.state === 'operator_rejected' ? null : el('button', { type: 'button', class: 'btn small danger', text: 'Reject', onclick: () => openReview({ action: 'reject', item: cand.item, document: cand.filename, page: cand.source_page }) }),
+        clearButton(cand.item, cand.filename, cand.decision))))));
     box.append(el('h3', { text: 'Supporting documents without a confirmed item' }));
     if (!review.unassociated_documents.length) box.append(el('p', { class: 'empty', text: 'None.' }));
     box.append(el('ul', { class: 'list' }, review.unassociated_documents.map((d) => el('li', {},
@@ -581,11 +770,14 @@
     box.append(el('ul', { class: 'list' }, review.unresolved_appendix_declarations.map((d) => el('li', {},
       el('strong', { text: `Item ${d.item} · Appendix ${d.appendix}` }), el('p', { class: 'quote', text: d.declaration }),
       el('div', { class: 'row-actions' }, el('button', { type: 'button', class: 'btn small', text: 'Associate a document…', onclick: () => openReview({ action: 'associate', item: d.item, page: d.source_pages[0] }) }))))));
-    if (review.manual_associations.length) {
-      box.append(el('h3', { text: 'Manual associations' }), el('ul', { class: 'list' }, review.manual_associations.map((r) => el('li', {},
-        el('div', { class: 'row' }, el('strong', { text: `Item ${r.item} → ${r.document.filename}` }), chip(human(r.state), r.state)),
-        el('p', { class: 'small', text: `${r.evidence_note} — evidence p. ${r.source_page}` })))));
-    }
+    box.append(el('h3', { text: `Manual associations (${review.manual_associations.length})` }));
+    if (!review.manual_associations.length) box.append(el('p', { class: 'empty', text: 'None.' }));
+    box.append(el('ul', { class: 'list' }, review.manual_associations.map((r) => el('li', {},
+      el('div', { class: 'row' }, el('strong', { text: `Item ${r.item} → ${r.document.filename}` }), chip(human(r.state), r.state)),
+      r.evidence_note ? el('p', { class: 'small', text: `${r.evidence_note}${r.source_page ? ` — evidence p. ${r.source_page}` : ''}` }) : null,
+      el('div', { class: 'row-actions' },
+        el('button', { type: 'button', class: 'btn small', text: 'Open item', onclick: () => { $('queue-dialog').close(); selectItem(r.item).catch(report); } }),
+        clearButton(r.item, r.document.filename, r))))));
   }
 
   // ------------------------------------------------------------ export
@@ -610,6 +802,10 @@
       const dedup = Object.keys(result.deduplicated_items).length;
       $('export-result-text').textContent = `Created ${result.export_id}: ${result.items.length} item(s) (${result.items_with_files.length} with files${dedup ? `, ${dedup} deduplicated` : ''}), ${result.attachments} attachment record(s), ${result.supporting_documents} confirmed supporting document(s), ${result.files} file(s). Folder: ${result.path}`;
       $('export-prompt').value = result.prompt;
+      const warn = $('export-result-warning');
+      const active = result.supporting_active_content || [];
+      warn.textContent = result.supporting_documents ? `Supporting PDFs are unmodified originals (not stripped of scripts or links). Open them only with PDF JavaScript disabled.${active.length ? ` Active content was detected in: ${active.join(', ')}.` : ''}` : '';
+      warn.hidden = !result.supporting_documents;
       await load(state.runId);
       renderExportSummary();
     } catch (err) { report(err); }
@@ -625,7 +821,11 @@
   $('expand-all').addEventListener('click', () => document.querySelectorAll('#agenda-tree li[aria-expanded]').forEach((li) => setExpanded(li, true)));
   $('collapse-all').addEventListener('click', () => document.querySelectorAll('#agenda-tree li.tree-item[aria-expanded]').forEach((li) => setExpanded(li, false)));
   $('clear-selection').addEventListener('click', () => { state.exportItems.clear(); state.exportAttachments.clear(); renderTree(); renderCounts(); if (state.detail) renderDetail(state.detail); });
-  $('run-select').addEventListener('change', (e) => { state.selected = null; state.exportItems.clear(); state.exportAttachments.clear(); load(e.target.value).catch(report); });
+  $('run-select').addEventListener('change', (e) => { state.selected = null; state.exportItems.clear(); state.exportAttachments.clear(); hideJobBar(); clearFlash(); load(e.target.value).catch(report); });
+  $('job-dismiss').addEventListener('click', hideJobBar);
+  $('flash-close').addEventListener('click', clearFlash);
+  ['review-action', 'review-item', 'review-document'].forEach((id) => $(id).addEventListener('change', syncReviewForm));
+  $('review-cancel').addEventListener('click', () => $('review-dialog').close());
   $('open-documents').addEventListener('click', () => $('documents-dialog').showModal());
   $('open-review').addEventListener('click', () => { renderQueue(); $('queue-dialog').showModal(); });
   $('open-export').addEventListener('click', () => { $('export-result').hidden = true; renderExportSummary(); $('export-dialog').showModal(); });

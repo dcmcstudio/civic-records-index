@@ -45,3 +45,12 @@ deliberate changes that must pass CI on Windows and Linux and a local benchmark 
   `operator_confirmed`/`operator_associated`, never verified or publishable. Consolidated agendas are retained with
   their role and are not merged with the full agenda.
 - Research exports are local, unverified packages; only operator-confirmed supporting documents are included.
+
+## 2026-12-01 — Workbench data placement and supporting-PDF warnings
+- Workbench data must live outside this repository and outside any Git working tree; the workbench refuses to
+  start otherwise. `.gitignore` patterns for workbench data are a second line of defence, not the control.
+- Supporting PDFs are exported as unmodified originals (their hashes are evidence) and are therefore always
+  labelled: every export records a fresh active-content scan of the copied file and warns in the index, README,
+  prompt and UI. A clean scan is reported as "not proof of safety", never as sanitized.
+- Review semantics: only processor candidates can be confirmed; other pairs are manual associations. Clearing
+  requires an existing decision; every decision records the one it supersedes. Nothing is ever rewritten.

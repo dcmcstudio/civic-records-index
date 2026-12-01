@@ -11,7 +11,7 @@ import secrets
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-from apps.workbench.config import WorkbenchConfig, load_config
+from apps.workbench.config import WorkbenchConfig, check_data_root, load_config
 from apps.workbench.jobs import JobManager
 from apps.workbench.storage import WorkbenchError
 
@@ -23,6 +23,7 @@ def create_app(config: WorkbenchConfig | None = None, *, job_manager: JobManager
     from apps.workbench import security, views
 
     config = config or load_config()
+    check_data_root(config.data_root, config.repo_root)  # also for configs built without load_config
     app = Flask(__name__, static_folder='static', template_folder='templates')
     app.config.update(
         SECRET_KEY=secrets.token_bytes(32),  # per process: sessions/CSRF tokens end when the workbench stops

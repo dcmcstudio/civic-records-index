@@ -38,3 +38,21 @@
   research-package export with a research prompt. Windows launcher and operator guide.
 - 55 synthetic workbench tests; CI runs them alongside the processor suite. Live December 7 smoke test reproduced
   the verified baseline (33 items, 36 attachments, pages 7–532).
+
+## 2026-12-01 — Workbench stabilization (pre-integration)
+- Data roots inside the repository or any Git working tree are refused (config, app factory and CLI); stronger
+  `.gitignore` exclusions for workbench data names, with a test that no tracked file is ignored.
+- Supporting PDFs in research exports: active content re-scanned on the copied bytes and reported in
+  `research-index.json`, `README.md`, the research prompt and the export dialog; active content recorded at upload.
+- Uploads: aggregate (per-meeting) and per-file page limits enforced from the validation worker; limits, names and
+  duplicate content re-checked under the write lock; a failure while storing rolls back every file of the upload.
+- Interrupted processes: start-up recovery removes upload/export/preview temporaries and processor staging, keeps
+  runs the processor already finalized; a normal stop terminates the active processor child.
+- UI: document dialog rebuilt as cards (no horizontal overflow); review dialog with candidate/decision context,
+  placeholders, inline validation and Clear decision controls everywhere a decision exists; skipped items can be
+  associated; job status bar no longer goes stale (auto-hide/dismiss, error back-off, other-meeting busy state).
+- Skipped and failed items keep their outline titles (processor manifest; structure.json fallback for older runs).
+- Review log: confirm requires a processor candidate; clear requires an existing decision; entries record the
+  decision they supersede.
+- 31 new workbench regression tests (86 workbench + 67 processor). Browser smoke test on the December 7 agenda
+  reproduced the baseline exactly.

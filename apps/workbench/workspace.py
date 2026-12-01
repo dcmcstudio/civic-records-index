@@ -32,9 +32,35 @@ def _node(number, title, status, **extra):
     return {'item': number, 'title': title, 'status': status, 'children': [], **extra}
 
 
-def agenda_tree(manifest):
+def structure_titles(config, meeting_id, run_id):
+    """Item titles and parents from the run's structure.json, used for skipped/failed items in
+    manifests written before the processor recorded their titles. Read-only; never required."""
+    try:
+        path = storage.run_dir(config, meeting_id, run_id) / 'structure.json'
+        if not path.is_file():
+            return {}
+        items = read_json(path, max_bytes=32 * 2 ** 20).get('items', [])
+    except (OSError, ValueError, WorkbenchError):
+        return {}
+    return {i['item']: {'title': i.get('title'), 'parent_item': i.get('parent_item')}
+            for i in items if isinstance(i, dict) and isinstance(i.get('item'), str)}
+
+
+def with_titles(entries, titles):
+    """Skipped/failed entries with their outline title and parent (from the manifest when present,
+    else from structure.json)."""
+    out = []
+    for entry in entries:
+        known = titles.get(entry.get('item'), {})
+        out.append({**entry, 'title': entry.get('title') or known.get('title'),
+                    'parent_item': entry.get('parent_item') or known.get('parent_item')})
+    return out
+
+
+def agenda_tree(manifest, titles=None):
     """Numeric hierarchy: section -> item -> sub-item. Exported, skipped and failed items all appear
-    (with their status) so nothing detected is hidden from the operator."""
+    (with their status and outline title) so nothing detected is hidden from the operator."""
+    titles = titles or {}
     nodes = {}
     for item in manifest.get('items', []):
         nodes[item['item']] = _node(item['item'], item.get('title'), 'exported',
@@ -44,12 +70,14 @@ def agenda_tree(manifest):
                                     external_candidates=item.get('external_candidates', 0),
                                     unresolved_appendix_declarations=item.get('unresolved_appendix_declarations', 0),
                                     attachment_issues=item.get('attachment_issues', 0))
-    for item in manifest.get('skipped', []):
-        nodes.setdefault(item['item'], _node(item['item'], None, 'skipped', start_page=item.get('start_page'),
-                                             end_page=item.get('end_page'), issues=item.get('issues', [])))
-    for item in manifest.get('failed', []):
-        nodes.setdefault(item['item'], _node(item['item'], None, 'failed', start_page=item.get('start_page'),
-                                             end_page=item.get('end_page'), error=item.get('error')))
+    for item in with_titles(manifest.get('skipped', []), titles):
+        nodes.setdefault(item['item'], _node(item['item'], item['title'], 'skipped', start_page=item.get('start_page'),
+                                             end_page=item.get('end_page'), parent_item=item['parent_item'],
+                                             issues=item.get('issues', [])))
+    for item in with_titles(manifest.get('failed', []), titles):
+        nodes.setdefault(item['item'], _node(item['item'], item['title'], 'failed', start_page=item.get('start_page'),
+                                             end_page=item.get('end_page'), parent_item=item['parent_item'],
+                                             error=item.get('error')))
     for number, node in nodes.items():  # parent by numbering when the processor did not record one
         if node.get('parent_item') is None:
             parts = number.split('.')
@@ -79,14 +107,16 @@ def descendants(manifest, number):
     return sorted((n for n in exported if n.startswith(number + '.')), key=number_key)
 
 
-def run_summary(manifest):
+def run_summary(manifest, titles=None):
+    titles = titles or {}
     return {'status': manifest.get('status'), 'review_status': manifest.get('review_status'),
             'meeting_id': manifest.get('meeting_id'), 'counts': manifest.get('counts', {}),
             'source': manifest.get('source'),
             'supporting': [{k: s.get(k) for k in ('filename', 'sha256', 'pages', 'bytes', 'source_url',
                                                   'association_status', 'candidate_items', 'outline_issues')}
                            for s in manifest.get('supporting', [])],
-            'skipped': manifest.get('skipped', []), 'failed': manifest.get('failed', []),
+            'skipped': with_titles(manifest.get('skipped', []), titles),
+            'failed': with_titles(manifest.get('failed', []), titles),
             'uncovered_page_ranges': manifest.get('uncovered_page_ranges', []),
             'structural_sections': manifest.get('structural_sections', []),
             'unresolved_appendix_declarations': manifest.get('unresolved_appendix_declarations', []),

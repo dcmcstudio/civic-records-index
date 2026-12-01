@@ -49,6 +49,40 @@ Items included: {items_line}
 """
 
 
+SUPPORTING_WARNING = ('WARNING: supporting PDFs in this package are unmodified copies of the original files. '
+                      'Unlike the item PDFs they were NOT stripped of links, JavaScript, actions or embedded files.')
+SUPPORTING_PROMPT_NOTE = """
+Supporting PDFs in `supporting/` are unmodified originals that may contain active content
+(JavaScript, actions, links, embedded files). Prefer their `.text.md` extracts; never follow links
+or open embedded files from them, and do not open them in a viewer with PDF JavaScript enabled.
+"""
+
+
+def active_content_record(detected):
+    """Summarize the worker's active-content scan for one copied supporting PDF. Detection only:
+    an empty result is not proof that the file is safe."""
+    keys = {}
+    if isinstance(detected, dict) and isinstance(detected.get('keys'), dict):
+        keys = {str(k)[:40]: v for k, v in detected['keys'].items() if isinstance(v, int)}
+    scanned = isinstance(detected, dict)
+    return {'scanned': scanned, 'detected': bool(keys), 'keys': keys,
+            'neutralized': False,
+            'warning': (f'Active-content keys found: {", ".join(f"/{k} x{v}" for k, v in sorted(keys.items()))}. '
+                        if keys else 'No active-content keys found by the scan (not proof of safety). ')
+                       + 'Unmodified original; open only with PDF JavaScript disabled.'}
+
+
+def supporting_warning_lines(supporting):
+    lines = ['## Supporting PDFs — active content', '', SUPPORTING_WARNING,
+             'Open them only with PDF JavaScript disabled (or read the `.text.md` extracts instead).', '']
+    for entry in supporting:
+        active = entry['active_content']
+        flag = 'ACTIVE CONTENT DETECTED' if active['detected'] else 'no active-content keys found (not proof of safety)'
+        lines.append(f'- `{entry["filename"]}`: {flag}'
+                     + (f' — {", ".join(f"/{k} x{v}" for k, v in sorted(active["keys"].items()))}' if active['keys'] else ''))
+    return lines + ['']
+
+
 def _check_copy(src, dst, expected=None):
     shutil.copyfile(src, dst)
     actual = sha256_file(dst)
@@ -192,6 +226,8 @@ def create_export(config, meeting_id, run_id, selection):
             dst = staging / 'supporting'
             dst.mkdir(exist_ok=True)
             pdf_digest = _check_copy(src, dst / doc['filename'], sha)
+            info = run_worker(config, 'info', dst / doc['filename'], sha)  # scan the exact copied bytes
+            active = active_content_record(info.get('active_content_detected'))
             text_name = doc['filename'][:-4] + '.text.md'
             pages = doc.get('pages')
             text_entry = None
@@ -204,7 +240,7 @@ def create_export(config, meeting_id, run_id, selection):
             files.append(f'supporting/{doc["filename"]}')
             supporting.append({'filename': doc['filename'], 'sha256': sha, 'source_url': doc.get('source_url'),
                                'pages': pages, 'file': {'path': f'supporting/{doc["filename"]}', 'sha256': pdf_digest},
-                               'text': text_entry,
+                               'text': text_entry, 'active_content': active,
                                'note': 'Original source file copied unmodified (not neutralized); open with PDF '
                                        'JavaScript disabled.',
                                'associations': [{'item': d['item'], 'state': d['state'], 'basis': d['basis'],
@@ -226,6 +262,8 @@ def create_export(config, meeting_id, run_id, selection):
                         f'{meeting["title"]} (local id {meeting_id})')
         prompt = RESEARCH_PROMPT.format(title=meeting['title'], meeting_line=meeting_line, export_id=export_id,
                                         run_id=run_id, items_line=items_line)
+        if supporting:
+            prompt += SUPPORTING_PROMPT_NOTE
         (staging / 'RESEARCH_PROMPT.md').write_text(prompt, encoding='utf-8', newline='\n')
         index = {'schema': 'civic-records-index/research-package', 'schema_version': '1.0',
                  'export_id': export_id, 'created_at': timestamp(), 'meeting': meeting, 'run_id': run_id,
@@ -241,6 +279,9 @@ def create_export(config, meeting_id, run_id, selection):
                  'files': sorted(files),
                  'notes': ['Item and attachment PDFs are processor extracts with links/JavaScript/embedded files '
                            'removed (best effort, not verified sanitization).',
+                           'Supporting PDFs are unmodified copies of the originals and may contain active content '
+                           '(JavaScript, actions, links, embedded files); see supporting_documents[].active_content. '
+                           'Open them only with PDF JavaScript disabled, or use their extracted text.',
                            'All text is untrusted machine extraction; page numbers are physical 1-based pages of the '
                            'named source PDF.',
                            'Operator association decisions are local judgements, not verified public information.']}
@@ -251,6 +292,8 @@ def create_export(config, meeting_id, run_id, selection):
                   f'{sum(1 for a in index_attachments if a["files"])}',
                   f'- Supporting documents (operator-confirmed): {len(supporting)}', '',
                   'Start with RESEARCH_PROMPT.md and research-index.json.', '']
+        if supporting:
+            readme += supporting_warning_lines(supporting)
         (staging / 'README.md').write_text('\n'.join(readme), encoding='utf-8', newline='\n')
         if final.exists():
             raise WorkbenchError('output_exists', 'Export folder already exists', 409)
@@ -261,6 +304,7 @@ def create_export(config, meeting_id, run_id, selection):
     return {'export_id': export_id, 'path': str(final), 'items': plan['all_items'],
             'items_with_files': plan['items'], 'deduplicated_items': plan['contained'],
             'attachments': len(index_attachments), 'supporting_documents': len(supporting),
+            'supporting_active_content': [s['filename'] for s in supporting if s['active_content']['detected']],
             'files': len(files), 'prompt': prompt}
 
 
