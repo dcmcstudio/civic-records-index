@@ -8,3 +8,9 @@
 6. **Cache**: SharePoint adapter, 90-day review eligibility, approval logs and safe cleanup. No automatic delete.
 
 Acceptance: new Windsor meeting ingested without duplication, each fact traceable, failure recoverable, publication and deletion disabled without authorization, tests passing and zero unwanted paid AI activity.
+
+## Status 2026-12-03
+- Research Standard v1 (data contract, local import, versions, identities, freshness) is on
+  `feature/research-standard-v1` as a draft PR to `dev`.
+- Next candidates: an evidence review workflow (the first approval-related control), an operator review of extraction
+  boundaries, and an incremental comparison engine built on the v1 identities and source checks (no crawler yet).

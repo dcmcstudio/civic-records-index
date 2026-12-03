@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import shutil
 
-from apps.workbench import reviews, storage, workspace
+from apps.workbench import research, reviews, storage, workspace
 from apps.workbench.storage import (ATTACHMENT_FOLDER, ITEM_NUMBER, WorkbenchError, new_id, number_key, read_json,
                                     resolve_within, timestamp, write_json_new)
 from apps.workbench.subprocesses import run_worker
@@ -55,6 +55,21 @@ SUPPORTING_PROMPT_NOTE = """
 Supporting PDFs in `supporting/` are unmodified originals that may contain active content
 (JavaScript, actions, links, embedded files). Prefer their `.text.md` extracts; never follow links
 or open embedded files from them, and do not open them in a viewer with PDF JavaScript enabled.
+"""
+
+
+RESEARCH_STANDARD_NOTE = """
+## Research output standard (research record 1.0)
+
+Produce your result as ONE JSON research record that conforms to `research-record-1.0.schema.json`
+(schema `civic-records-index/research-record`, version 1.0) and follow `canonical-research-prompt.md`,
+both included in this package (canonical copies: `standards/research-record/1.0/` and
+`docs/RESEARCH_STANDARD.md` in the Civic Records Index repository). Copy the meeting, export, run,
+item-key (`aik-`), item-version (`iv-`) and document-version (`dv-`) identifiers exactly from
+`research-context.json` and `research-index.json`. Cite physical pages inside the exported items,
+attachments and supporting documents only. The operator imports the record into the Workbench,
+which checks every reference against its local registers and stores it as analyzed — unverified.
+Never include Council Office, constituent or other private information.
 """
 
 
@@ -286,6 +301,15 @@ def create_export(config, meeting_id, run_id, selection):
                                         run_id=run_id, items_line=items_line)
         if supporting:
             prompt += SUPPORTING_PROMPT_NOTE
+        prompt += RESEARCH_STANDARD_NOTE
+        # Research standard sidecars (additive; research-index.json keeps package schema 1.1).
+        context = research.research_context(config, meeting_id, run_id, plan['all_items'],
+                                            {s['sha256'] for s in supporting})
+        context['export_id'] = export_id
+        write_json_new(staging / 'research-context.json', context)
+        shutil.copyfile(research.SCHEMA_PATH, staging / 'research-record-1.0.schema.json')
+        shutil.copyfile(research.PROMPT_PATH, staging / 'canonical-research-prompt.md')
+        files += ['research-context.json', 'research-record-1.0.schema.json', 'canonical-research-prompt.md']
         (staging / 'RESEARCH_PROMPT.md').write_text(prompt, encoding='utf-8', newline='\n')
         index = {'schema': 'civic-records-index/research-package', 'schema_version': '1.1',
                  'export_id': export_id, 'created_at': timestamp(), 'meeting': meeting, 'run_id': run_id,
@@ -313,7 +337,9 @@ def create_export(config, meeting_id, run_id, selection):
                   f'- Items: {items_line}', f'- Attachments exported separately: '
                   f'{sum(1 for a in index_attachments if a["files"])}',
                   f'- Supporting documents (operator-confirmed): {len(supporting)}', '',
-                  'Start with RESEARCH_PROMPT.md and research-index.json.', '']
+                  'Start with RESEARCH_PROMPT.md and research-index.json. Research results are returned as a '
+                  'research record (research-record-1.0.schema.json) using the identifiers in research-context.json.',
+                  '']
         if supporting:
             readme += supporting_warning_lines(supporting)
         (staging / 'README.md').write_text('\n'.join(readme), encoding='utf-8', newline='\n')

@@ -1,10 +1,10 @@
 # Engineering handoff — Civic Records Index
-Updated: 2026-12-02
+Updated: 2026-12-03
 
 ## State
 New independent public MIT-licensed repository. `main` retains original README/LICENSE/.gitignore (unchanged).
 As of 2026-12-01 `dev` contains the offline PDF processor (PR #7) and the local research Workbench (PR #8); see
-"Integration into dev" below. As of 2026-12-02 `dev` also contains effective review statuses (PR #9, merge `c223aa0`). No D1 database, public API, automated agent or Cloudflare deployment yet.
+"Integration into dev" below. As of 2026-12-02 `dev` also contains effective review statuses (PR #9, merge `c223aa0`). Version-Aware Research Standard v1 is on `feature/research-standard-v1` (draft PR to `dev`, not merged). No D1 database, public API, automated agent or Cloudflare deployment yet.
 
 ## Decisions
 See DECISIONS.md and AGENTS.md. Initial architecture: Cloudflare Workers + D1 metadata/index, temporary SharePoint cache later, source-specific municipality adapters, deterministic discovery/extraction before optional LLM analysis. Public data service feeds Council Office and VoterHub through distinct consumers and authorization boundaries. A human approves public publication and cached file deletion.
@@ -265,3 +265,47 @@ changes; no workspace data touched.
 
 Operator actions still open: restart the Workbench; resolve 7.2 Appendix B in the live workspace (item 7.2 →
 "Resolve with this attachment…"). Remaining limitations as listed in the PR #9 section above.
+
+## 2026-12-03 — Version-Aware Research Standard v1 (feature branch, draft PR)
+Branch `feature/research-standard-v1` from `dev` (`cdcdd18`). Implemented by Claude; coordinated by ChatGPT; awaiting
+Gemini's independent review. Not merged, not deployed; `main`, cloud databases and Cloudflare untouched; no AI API
+integrated or called; nothing published.
+
+Operational in the local Workbench (backed by code and tests):
+- Data contract `standards/research-record/1.0/` (schema, canonical prompt, two templates, synthetic example) and
+  `docs/RESEARCH_STANDARD.md`. Package schema 1.1 unchanged; exports add `research-context.json`, the schema and
+  the prompt as sidecar files.
+- Document versions and logical documents (`versions.py`, `document-versions.jsonl`): roles, dates, source
+  verification status, operator-declared supersedes/supplements with a cycle check, release hints, identical-content
+  refusal (409 `identical_content`), manual source checks (future dates refused).
+- Stable item identity (`identity.py`, `item-identities.jsonl`): `aik-` keys from the baseline agenda;
+  deterministic mapping across agenda versions; ambiguous items block research until an operator decides. A
+  consolidated agenda can be processed as another version (`POST /process` with `{"agenda": ...}`).
+- Research import (`research.py`, `schema_check.py`): strict JSON parsing, schema, status-claim refusal,
+  provenance, page-scope, fingerprint, financial (Decimal) and revision checks; privacy acknowledgement and
+  warnings; read-only immutable revisions. Progress (not started / exported / analyzed — unverified) and freshness
+  (computed when read) are separate. Approval endpoint returns 501 (fail closed). Draft outputs (`research_outputs.py`)
+  are rendered on request and never saved.
+- Research UI dialog (import, inventory, revision detail, identities, source check, document-version metadata).
+
+Data-contract foundations only (no code acts on them yet): evidence review, approval for downstream use and
+release statuses (`status.events` must be empty); `downstream_use`; incremental comparison (no crawler, no
+comparison engine).
+
+Verified 2026-12-03 (Windows, Python 3.14.7, PyMuPDF 1.28.2, `.venv`): processor 67 OK; workbench 161 OK
+(1 symlink skip) = 228 tests (171 existing + 57 new synthetic in `test_research_import.py` and
+`test_research_versions.py`). Browser smoke test (in-app browser, Workbench on 127.0.0.1:8799, synthetic scratch
+data root under %TEMP%, deleted afterwards): research dialog, inventory with stale/update-available freshness,
+revision detail, Council Office draft, UI import of a second revision, privacy acknowledgement and duplicate
+rejections, manual source check, identity decision for an ambiguous item; no console errors other than the
+expected 400/409. Compatibility check on a **copy** of `windsor-council-2026-12-07-workbench` (cache excluded,
+deleted afterwards): new GET endpoints and the meeting page returned 200 and wrote nothing; 33 baseline items
+received identities; the live folder (231 files) was hash-identical before and after. The live meeting was not
+modified.
+
+Operator-reported, not verified in this work: 11.8.5 ↔ Appendix C confirmed and 7.2 Appendix B resolved against the
+GovDeals attachment in the live workspace.
+
+Limits and open points: privacy scanning only warns; source checks are manual; no evidence review or approval
+workflow; identity mapping relies on extracted text (items without text are ambiguous); outputs are drafts only;
+GitHub CI for this branch is reported in the PR.

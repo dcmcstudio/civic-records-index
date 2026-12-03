@@ -7,7 +7,10 @@ Layout (all outside Git, under <data_root>/Workbench/Meetings/<meeting-id>/):
     runs/<run-id>/      processor output; created and finalized by tools.item_packages; never modified
     jobs/<job-id>.json  processing job records
     reviews.jsonl       append-only operator review decisions (separate from processor manifests)
+    document-versions.jsonl  append-only document-version statements and manual source checks
+    item-identities.jsonl    append-only operator resolutions of ambiguous agenda-item identities
     exports/<id>/       research packages
+    research/           imported research records (immutable revisions) and research-log.jsonl
     cache/previews/     rasterized page previews (regenerable)
 
 Every path is derived from validated identifiers and re-checked to resolve inside the meeting
@@ -322,8 +325,10 @@ def ingest_documents(config, meeting_id, uploads, inspect=None):
         hashes = [d['sha256'] for d in existing]
         for doc in planned:
             if doc['sha256'] in hashes:
-                raise WorkbenchError('duplicate_content', f'{doc["filename"]} has the same content as another document',
-                                     409, sha256=doc['sha256'])
+                raise WorkbenchError('duplicate_content', f'{doc["filename"]} has the same content as another document '
+                                     '(identical content is the same document version; nothing new was added)',
+                                     409, sha256=doc['sha256'], classification='identical_content',
+                                     document_version_id=f'dv-{doc["sha256"][:16]}')
             hashes.append(doc['sha256'])
         if inspect is not None:
             page_budget = config.max_total_pages - sum(d.get('pages') or 0 for d in existing)
@@ -430,6 +435,7 @@ def cleanup_interrupted(config, meeting_folder: Path) -> list[str]:
                (meeting_folder / 'exports', '.export-*.staging', True),
                (meeting_folder / 'cache' / 'previews', '*.tmp', False),
                (meeting_folder / 'jobs', '.job-*.tmp', False),
+               (meeting_folder / 'research' / 'revisions', '.research-*.tmp', False),
                (meeting_folder, '.*.tmp', False)]
     for parent, pattern, is_dir in targets:
         if not parent.is_dir() or _is_link(parent):

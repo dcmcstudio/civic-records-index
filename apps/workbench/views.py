@@ -7,7 +7,7 @@ import os
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, send_file, url_for
 
-from apps.workbench import exports, reviews, storage, workspace
+from apps.workbench import exports, identity, research, research_outputs, reviews, storage, versions, workspace
 from apps.workbench.storage import ROLE_LABELS, WorkbenchError, resolve_within
 from apps.workbench.subprocesses import run_worker
 
@@ -121,7 +121,9 @@ def api_update_document(meeting_id, filename):
 # ---------------------------------------------------------------- processing
 @bp.post('/api/meetings/<meeting_id>/process')
 def api_process(meeting_id):
-    return ok(job=jobs().start(meeting_id)), 202
+    body = request.get_json(silent=True) if request.is_json else None
+    agenda = body.get('agenda') if isinstance(body, dict) else None
+    return ok(job=jobs().start(meeting_id, agenda=agenda)), 202
 
 
 @bp.get('/api/meetings/<meeting_id>/jobs/<job_id>')
@@ -246,6 +248,73 @@ def api_exports(meeting_id):
 @bp.get('/api/meetings/<meeting_id>/exports/<export_id>/prompt')
 def api_export_prompt(meeting_id, export_id):
     return ok(prompt=exports.export_prompt(cfg(), meeting_id, export_id))
+
+
+# ---------------------------------------------------------------- document versions and item identities
+@bp.get('/api/meetings/<meeting_id>/document-versions')
+def api_document_versions(meeting_id):
+    reg = versions.register(cfg(), meeting_id)
+    return ok(documents=reg['documents'], release_hints=reg['release_hints'], source_checks=reg['source_checks'],
+              last_successful_source_check=reg['last_successful_source_check'], roles=versions.RESEARCH_ROLES)
+
+
+@bp.post('/api/meetings/<meeting_id>/document-versions')
+def api_record_document_version(meeting_id):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise WorkbenchError('invalid_request', 'Expected a JSON object', 400)
+    return ok(entry=versions.record(cfg(), meeting_id, body)), 201
+
+
+@bp.get('/api/meetings/<meeting_id>/identities')
+def api_identities(meeting_id):
+    state = identity.resolve(cfg(), meeting_id)
+    return ok(versions=[{**{k: v for k, v in version.items() if k != 'items'},
+                         'items': [research._public_item(i) for i in version['items']]}
+                        for version in state['versions']])
+
+
+@bp.post('/api/meetings/<meeting_id>/identities')
+def api_record_identity(meeting_id):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise WorkbenchError('invalid_request', 'Expected a JSON object', 400)
+    return ok(entry=identity.record(cfg(), meeting_id, body)), 201
+
+
+# ---------------------------------------------------------------- research records
+@bp.get('/api/meetings/<meeting_id>/research')
+def api_research(meeting_id):
+    return ok(research=research.overview(cfg(), meeting_id, request.args.get('run') or None))
+
+
+@bp.post('/api/meetings/<meeting_id>/research/imports')
+def api_research_import(meeting_id):
+    upload = request.files.get('file')
+    if upload is None:
+        raise WorkbenchError('no_file', 'Choose a research record JSON file', 400)
+    limit = cfg().research_import_max_kb * 1024
+    raw = upload.stream.read(limit + 1)
+    revision = research.import_record(cfg(), meeting_id, raw, filename=upload.filename,
+                                      acknowledged=request.form.get('acknowledge_no_private_information') == 'yes',
+                                      operator=request.form.get('operator'))
+    return ok(revision=revision), 201
+
+
+@bp.get('/api/meetings/<meeting_id>/research/revisions/<import_id>')
+def api_research_revision(meeting_id, import_id):
+    return ok(**research.detail(cfg(), meeting_id, import_id))
+
+
+@bp.get('/api/meetings/<meeting_id>/research/revisions/<import_id>/outputs/<kind>')
+def api_research_output(meeting_id, import_id, kind):
+    return ok(output=research_outputs.render(cfg(), meeting_id, import_id, kind))
+
+
+@bp.post('/api/meetings/<meeting_id>/research/revisions/<import_id>/approvals')
+def api_research_approval(meeting_id, import_id):
+    research.load_envelope(cfg(), meeting_id, import_id)
+    research.approval_unavailable()
 
 
 @bp.get('/favicon.ico')

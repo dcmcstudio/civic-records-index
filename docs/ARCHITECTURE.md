@@ -17,3 +17,12 @@ Public API is allowlisted fields/records with explicit verification and publicat
 
 ## MVP milestone
 Read-only Windsor discovery ingest with synthetic tests, database migrations, provenance API, daily scheduler, execution ledger and admin review dashboard. No paid AI usage by default.
+
+## Implemented locally: Version-Aware Research Standard v1 (feature branch)
+See [RESEARCH_STANDARD.md](RESEARCH_STANDARD.md). The local Workbench (not the planned D1 service) implements the
+`document_version`, stable agenda-item identity and evidence-claim parts of the data model as append-only files per
+meeting: `document-versions.jsonl`, `item-identities.jsonl`, `research-log.jsonl` and read-only
+`research/revisions/*.json`. Modules: `versions.py` (logical documents, versions, release hints, source checks),
+`identity.py` (item keys and version mapping), `schema_check.py` (strict Draft 2020-12 subset validator),
+`research.py` (import, validation, freshness, progress) and `research_outputs.py` (draft Markdown). Verification
+and publication stages are not implemented and fail closed.

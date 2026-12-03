@@ -1,0 +1,299 @@
+{
+  "schema": "civic-records-index/research-record",
+  "schema_version": "1.0",
+  "record_id": "rr-example-operating-variance",
+  "revision": {
+    "revision_id": "rr-example-operating-variance-r1",
+    "revision_number": 1,
+    "supersedes_revision_id": null,
+    "created_at": "2026-12-03T10:00:00Z",
+    "change_summary": "Synthetic example record (not real municipal content)"
+  },
+  "scope": {
+    "classification": "public_source_research",
+    "contains_private_information": false
+  },
+  "producer": {
+    "kind": "ai_assisted",
+    "provider": "Example provider",
+    "model": "example-model",
+    "prompt_id": "civic-records-index/research-prompt",
+    "prompt_version": "1.0",
+    "produced_at": null
+  },
+  "meeting": {
+    "meeting_id": "example-city-council-2026-12-07",
+    "meeting_date": "2026-12-07"
+  },
+  "agenda_items": [
+    {
+      "item_key": "aik-2706b1f23056e97f",
+      "displayed_number": "11.3",
+      "title": "Item 11.3",
+      "coverage": "full",
+      "item_versions": [
+        {
+          "item_version_id": "iv-d4478bc378aa0ccf-11.3",
+          "document_version_id": "dv-d4478bc378aa0ccf",
+          "displayed_number": "11.3",
+          "start_page": 2,
+          "end_page": 3,
+          "run_id": "run-20261203T115500Z-d4e5f6"
+        }
+      ]
+    }
+  ],
+  "source_documents": [
+    {
+      "document_id": "doc-d4478bc378aa0ccf",
+      "role": "original_agenda",
+      "registration": "registered",
+      "versions": [
+        {
+          "document_version_id": "dv-d4478bc378aa0ccf",
+          "filename": "Agenda.pdf",
+          "sha256": "d4478bc378aa0ccfc4d48f2bda5527853a3e960d30940cd7b609974997fc37eb",
+          "page_count": 10,
+          "source_url": "https://example.org/meetings/agenda.pdf"
+        }
+      ]
+    }
+  ],
+  "research_packages": [
+    {
+      "export_id": "export-20261203T120000Z-a1b2c3",
+      "run_id": "run-20261203T115500Z-d4e5f6",
+      "package_schema_version": "1.1",
+      "run_manifest_sha256": "99d35512273e0bf7ceb7a67b0ec97805a5c6cfb2b30a8852e5c452c6cf6a108f"
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "ev-1",
+      "evidence_type": "source_document",
+      "document_version_id": "dv-d4478bc378aa0ccf",
+      "sha256": "d4478bc378aa0ccfc4d48f2bda5527853a3e960d30940cd7b609974997fc37eb",
+      "start_page": 2,
+      "end_page": 2,
+      "page_reference": "physical_1_based",
+      "item_key": "aik-2706b1f23056e97f",
+      "item_version_id": "iv-d4478bc378aa0ccf-11.3",
+      "run_id": "run-20261203T115500Z-d4e5f6",
+      "export_id": "export-20261203T120000Z-a1b2c3",
+      "excerpt": "Projected surplus 1,250,000.00",
+      "description": "Item 11.3 report",
+      "source_url": null
+    },
+    {
+      "evidence_id": "ev-2",
+      "evidence_type": "source_document",
+      "document_version_id": "dv-d4478bc378aa0ccf",
+      "sha256": "d4478bc378aa0ccfc4d48f2bda5527853a3e960d30940cd7b609974997fc37eb",
+      "start_page": 3,
+      "end_page": 3,
+      "page_reference": "physical_1_based",
+      "item_key": "aik-2706b1f23056e97f",
+      "item_version_id": "iv-d4478bc378aa0ccf-11.3",
+      "run_id": "run-20261203T115500Z-d4e5f6",
+      "export_id": "export-20261203T120000Z-a1b2c3",
+      "excerpt": "winter control overspend 200,000.00",
+      "description": "Item 11.3 report",
+      "source_url": null
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "c-1",
+      "statement": "Administration projects an operating surplus of $1,250,000.00.",
+      "classification": "forecast_or_estimate",
+      "basis": "source_fact",
+      "item_keys": [
+        "aik-2706b1f23056e97f"
+      ],
+      "evidence_ids": [
+        "ev-1"
+      ],
+      "uncertainty": "Year-end forecast; subject to winter costs."
+    },
+    {
+      "claim_id": "c-2",
+      "statement": "The surplus may be smaller if winter costs continue.",
+      "classification": "analytical_interpretation",
+      "basis": "interpretation",
+      "item_keys": [
+        "aik-2706b1f23056e97f"
+      ],
+      "evidence_ids": []
+    }
+  ],
+  "financial_facts": [
+    {
+      "fact_id": "ff-1",
+      "label": "Projected operating surplus",
+      "amount": "1250000.00",
+      "currency": "CAD",
+      "unit": "currency_units",
+      "fiscal_year": "2026",
+      "reporting_period": "Q3 forecast",
+      "fund_or_reserve": null,
+      "department_or_service": "Corporate",
+      "capital_project_id": null,
+      "measure": "forecast",
+      "sign_convention": "positive_is_increase_or_surplus",
+      "recurrence": "one_time",
+      "derivation": "reported",
+      "approval_status": "not_applicable",
+      "item_keys": [
+        "aik-2706b1f23056e97f"
+      ],
+      "evidence_ids": [
+        "ev-1"
+      ]
+    },
+    {
+      "fact_id": "ff-2",
+      "label": "Winter control overspend",
+      "amount": "-200000.00",
+      "currency": "CAD",
+      "unit": "currency_units",
+      "fiscal_year": "2026",
+      "reporting_period": "Q3 forecast",
+      "fund_or_reserve": null,
+      "measure": "variance",
+      "sign_convention": "positive_is_increase_or_surplus",
+      "recurrence": "undetermined",
+      "derivation": "reported",
+      "approval_status": "not_applicable",
+      "item_keys": [
+        "aik-2706b1f23056e97f"
+      ],
+      "evidence_ids": [
+        "ev-2"
+      ]
+    },
+    {
+      "fact_id": "ff-3",
+      "label": "Surplus net of winter overspend (derived)",
+      "amount": "1050000.00",
+      "currency": "CAD",
+      "unit": "currency_units",
+      "fiscal_year": "2026",
+      "reporting_period": "Q3 forecast",
+      "measure": "other",
+      "sign_convention": "positive_is_increase_or_surplus",
+      "recurrence": "undetermined",
+      "derivation": "derived",
+      "approval_status": "not_applicable",
+      "item_keys": [
+        "aik-2706b1f23056e97f"
+      ],
+      "evidence_ids": [],
+      "calculation": {
+        "method": "sum",
+        "operands": [
+          {
+            "fact_id": "ff-1"
+          },
+          {
+            "fact_id": "ff-2"
+          }
+        ],
+        "description": "ff-1 + ff-2 (only if the overspend is not already in the forecast)"
+      }
+    }
+  ],
+  "financial_relationships": [],
+  "recommendations": [
+    {
+      "recommendation_id": "rec-1",
+      "item_keys": [
+        "aik-2706b1f23056e97f"
+      ],
+      "source_body": "administration",
+      "classification": "staff_recommendation",
+      "text": "That the variance report be received.",
+      "evidence_ids": [
+        "ev-1"
+      ],
+      "claim_ids": [
+        "c-1"
+      ]
+    }
+  ],
+  "outcomes": [
+    {
+      "outcome_id": "out-1",
+      "item_keys": [
+        "aik-2706b1f23056e97f"
+      ],
+      "recommendation_id": "rec-1",
+      "classification": "not_established",
+      "description": "Adoption not established by the agenda.",
+      "evidence_ids": [],
+      "vote": null
+    }
+  ],
+  "relationships": [],
+  "dependencies": [],
+  "summaries": [
+    {
+      "summary_id": "s-1",
+      "scope": "record",
+      "item_keys": [
+        "aik-2706b1f23056e97f"
+      ],
+      "text": "The operating variance report forecasts a surplus.",
+      "claim_ids": [
+        "c-1"
+      ]
+    }
+  ],
+  "observations": [
+    {
+      "observation_id": "ob-1",
+      "category": "financial",
+      "text": "Winter costs are the main risk.",
+      "item_keys": [
+        "aik-2706b1f23056e97f"
+      ],
+      "claim_ids": [
+        "c-2"
+      ],
+      "evidence_ids": [
+        "ev-2"
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "issue_id": "is-1",
+      "type": "information_gap",
+      "description": "No reserve balance is given.",
+      "related_ids": [
+        "ff-1"
+      ],
+      "evidence_ids": []
+    }
+  ],
+  "questions": [
+    {
+      "question_id": "q-1",
+      "text": "Is the winter overspend already included in the forecast?",
+      "item_keys": [
+        "aik-2706b1f23056e97f"
+      ],
+      "evidence_ids": [
+        "ev-1",
+        "ev-2"
+      ],
+      "rationale": "Possible double counting."
+    }
+  ],
+  "downstream_use": {
+    "requested_uses": [
+      "council_office_briefing",
+      "voterhub_editorial_draft"
+    ],
+    "restrictions": []
+  }
+}

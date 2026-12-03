@@ -83,3 +83,20 @@
 - CI green on the PR head and on `dev` (Windows + Linux, Python 3.11/3.14; 67 processor + 104 workbench tests). Local
   regression on `dev`: 171 tests, 1 Windows symlink-permission skip.
 - No changes to `main`, no deployment, no database changes, no branches deleted, no workspace data modified.
+
+## 2026-12-03 — Version-Aware Research Standard v1 (feature branch, draft PR)
+- Research record data contract `civic-records-index/research-record` 1.0 (JSON Schema Draft 2020-12), canonical
+  provider-neutral prompt 1.0, deterministic Council Office briefing and VoterHub editorial draft templates, a
+  synthetic example record and `docs/RESEARCH_STANDARD.md`. Package schema 1.1 unchanged.
+- Workbench: logical documents vs. document versions (`document-versions.jsonl`: roles, publication/discovery dates,
+  source verification status, operator-declared supersedes/supplements, manual source checks); stable agenda item
+  identities across agenda versions with deterministic mapping (unchanged, modified, renumbered, reorganized, added,
+  removed, ambiguous) and operator identity decisions (`item-identities.jsonl`); a consolidated agenda can now be
+  processed as another agenda version.
+- Research import with strict parsing, schema and provenance validation, Decimal financial checks, revision rules,
+  privacy acknowledgement and warnings; immutable read-only revisions (`research/revisions/`, `research-log.jsonl`).
+- Research progress (not started / exported / analyzed — unverified) and freshness (computed when read) are separate
+  dimensions; evidence review, approval and release controls fail closed (HTTP 501). Draft outputs are rendered on
+  request and never saved.
+- Exports add `research-context.json`, the schema and the canonical prompt as sidecar files.
+- Research UI dialog. 57 new synthetic tests (161 workbench + 67 processor = 228).

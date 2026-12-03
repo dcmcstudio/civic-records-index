@@ -32,6 +32,7 @@ _BOUNDS = {
     'preview_cache_max_files': (100, 100_000),
     'text_preview_max_pages': (1, 2000),
     'export_max_items': (1, 1000),
+    'research_import_max_kb': (16, 20480),
 }
 
 
@@ -51,6 +52,7 @@ class WorkbenchConfig:
     preview_cache_max_files: int = 5000
     text_preview_max_pages: int = 600
     export_max_items: int = 200
+    research_import_max_kb: int = 2048
     python: str = sys.executable
     repo_root: Path = REPO_ROOT
 

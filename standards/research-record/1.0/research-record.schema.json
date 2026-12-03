@@ -1,0 +1,423 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dcmcstudio/civic-records-index/standards/research-record/1.0/research-record.schema.json",
+  "title": "Civic Records Index research record",
+  "description": "Version-aware, source-cited research about one meeting (schema civic-records-index/research-record, version 1.0). Canonical prose: docs/RESEARCH_STANDARD.md. Structural rules live here; cross-reference, provenance and policy rules that JSON Schema cannot express are listed in the standard and enforced by the Workbench importer. Only these keywords are used (the Workbench validator refuses others): $schema, $id, $defs, $ref, $comment, title, description, type, properties, required, additionalProperties, items, minItems, maxItems, uniqueItems, enum, const, pattern, minLength, maxLength, minimum, maximum, format.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "schema_version", "record_id", "revision", "scope", "producer", "meeting", "agenda_items",
+               "source_documents", "research_packages", "evidence", "claims"],
+  "properties": {
+    "schema": {"const": "civic-records-index/research-record"},
+    "schema_version": {"const": "1.0"},
+    "record_id": {"$ref": "#/$defs/localId", "description": "Stable identity of this research across revisions."},
+    "revision": {"$ref": "#/$defs/revision"},
+    "scope": {"$ref": "#/$defs/scope"},
+    "producer": {"$ref": "#/$defs/producer"},
+    "meeting": {"$ref": "#/$defs/meeting"},
+    "agenda_items": {"type": "array", "minItems": 1, "maxItems": 500, "items": {"$ref": "#/$defs/agendaItem"}},
+    "source_documents": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/sourceDocument"}},
+    "research_packages": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"$ref": "#/$defs/researchPackage"}},
+    "evidence": {"type": "array", "minItems": 1, "maxItems": 5000, "items": {"$ref": "#/$defs/evidence"}},
+    "claims": {"type": "array", "maxItems": 5000, "items": {"$ref": "#/$defs/claim"}},
+    "financial_facts": {"type": "array", "maxItems": 5000, "items": {"$ref": "#/$defs/financialFact"}},
+    "financial_relationships": {"type": "array", "maxItems": 5000, "items": {"$ref": "#/$defs/financialRelationship"}},
+    "recommendations": {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/recommendation"}},
+    "outcomes": {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/outcome"}},
+    "relationships": {"type": "array", "maxItems": 5000, "items": {"$ref": "#/$defs/relationship"}},
+    "dependencies": {"type": "array", "maxItems": 2000, "items": {"$ref": "#/$defs/dependency"}},
+    "summaries": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/summary"}},
+    "observations": {"type": "array", "maxItems": 2000, "items": {"$ref": "#/$defs/observation"}},
+    "issues": {"type": "array", "maxItems": 2000, "items": {"$ref": "#/$defs/issue"}},
+    "questions": {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/question"}},
+    "status": {"$ref": "#/$defs/status"},
+    "revision_history": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/revisionHistoryEntry"}},
+    "downstream_use": {"$ref": "#/$defs/downstreamUse"}
+  },
+  "$defs": {
+    "localId": {
+      "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "description": "Identifier local to this record (or a Workbench identifier). No path separators."
+    },
+    "localIdList": {"type": "array", "maxItems": 500, "uniqueItems": true, "items": {"$ref": "#/$defs/localId"}},
+    "nonEmptyLocalIdList": {"type": "array", "minItems": 1, "maxItems": 500, "uniqueItems": true,
+                            "items": {"$ref": "#/$defs/localId"}},
+    "text": {"type": "string", "minLength": 1, "maxLength": 4000},
+    "shortText": {"type": "string", "minLength": 1, "maxLength": 300},
+    "optionalText": {"type": ["string", "null"], "maxLength": 4000},
+    "optionalShortText": {"type": ["string", "null"], "maxLength": 300},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "optionalSha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+    "date": {"type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+    "optionalDate": {"type": ["string", "null"], "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+    "optionalDateTime": {"type": ["string", "null"], "format": "date-time",
+                         "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"},
+    "optionalUrl": {"type": ["string", "null"], "maxLength": 2000, "pattern": "^https?://[^\\s]+$",
+                    "description": "Official source URL. null when unknown (produces a provenance warning); never invented."},
+    "page": {"type": "integer", "minimum": 1, "maximum": 100000},
+    "optionalPage": {"type": ["integer", "null"], "minimum": 1, "maximum": 100000},
+    "itemNumber": {"type": "string", "pattern": "^\\d{1,3}(\\.\\d{1,3}){1,4}$",
+                   "description": "Displayed agenda item number. Not an identity."},
+    "itemKey": {"type": "string", "pattern": "^aik-[0-9a-f]{16}$",
+                "description": "Stable internal agenda-item identity assigned by the Workbench."},
+    "optionalItemKey": {"type": ["string", "null"], "pattern": "^aik-[0-9a-f]{16}$"},
+    "itemKeyList": {"type": "array", "maxItems": 500, "uniqueItems": true, "items": {"$ref": "#/$defs/itemKey"}},
+    "itemVersionId": {"type": "string", "pattern": "^iv-[0-9a-f]{16}-\\d{1,3}(\\.\\d{1,3}){1,4}$",
+                      "description": "An item as it appears in one agenda document version: iv-<first 16 hex of the agenda SHA-256>-<displayed number>."},
+    "optionalItemVersionId": {"type": ["string", "null"], "pattern": "^iv-[0-9a-f]{16}-\\d{1,3}(\\.\\d{1,3}){1,4}$"},
+    "documentVersionId": {"type": "string", "pattern": "^(dv-[0-9a-f]{16}|ext-[A-Za-z0-9._-]{1,60})$",
+                          "description": "dv-<first 16 hex of SHA-256> for registered versions; ext-<local id> for unregistered external evidence."},
+    "runId": {"type": "string", "pattern": "^run-\\d{8}T\\d{6}Z-[0-9a-f]{6}$"},
+    "optionalRunId": {"type": ["string", "null"], "pattern": "^run-\\d{8}T\\d{6}Z-[0-9a-f]{6}$"},
+    "exportId": {"type": "string", "pattern": "^export-\\d{8}T\\d{6}Z-[0-9a-f]{6}$"},
+    "optionalExportId": {"type": ["string", "null"], "pattern": "^export-\\d{8}T\\d{6}Z-[0-9a-f]{6}$"},
+    "decimal": {"type": "string", "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,10})?$",
+                "description": "Exact decimal string, e.g. \"-1250000.00\". Never a JSON number."},
+    "documentRole": {
+      "enum": ["original_agenda", "consolidated_agenda", "revised_agenda", "staff_report", "supporting_attachment",
+               "supplementary_correspondence", "presentation", "replacement_document", "meeting_minutes",
+               "official_decision_record", "recorded_vote"]
+    },
+
+    "revision": {
+      "type": "object", "additionalProperties": false,
+      "required": ["revision_id", "revision_number", "supersedes_revision_id"],
+      "properties": {
+        "revision_id": {"$ref": "#/$defs/localId"},
+        "revision_number": {"type": "integer", "minimum": 1, "maximum": 10000},
+        "supersedes_revision_id": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$"},
+        "created_at": {"$ref": "#/$defs/optionalDateTime"},
+        "change_summary": {"$ref": "#/$defs/optionalText"}
+      }
+    },
+    "revisionHistoryEntry": {
+      "type": "object", "additionalProperties": false, "required": ["revision_id", "revision_number"],
+      "properties": {
+        "revision_id": {"$ref": "#/$defs/localId"},
+        "revision_number": {"type": "integer", "minimum": 1, "maximum": 10000},
+        "created_at": {"$ref": "#/$defs/optionalDateTime"},
+        "change_summary": {"$ref": "#/$defs/optionalText"}
+      }
+    },
+    "scope": {
+      "type": "object", "additionalProperties": false, "required": ["classification", "contains_private_information"],
+      "description": "Shared research is built only from public municipal sources. Council Office notes, constituent cases, correspondence and confidential material are out of scope and must never appear.",
+      "properties": {
+        "classification": {"const": "public_source_research"},
+        "contains_private_information": {"const": false}
+      }
+    },
+    "producer": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "prompt_id", "prompt_version"],
+      "properties": {
+        "kind": {"enum": ["ai_assisted", "human", "mixed"]},
+        "provider": {"$ref": "#/$defs/optionalShortText"},
+        "model": {"$ref": "#/$defs/optionalShortText"},
+        "prompt_id": {"const": "civic-records-index/research-prompt"},
+        "prompt_version": {"const": "1.0"},
+        "produced_at": {"$ref": "#/$defs/optionalDateTime"}
+      }
+    },
+    "meeting": {
+      "type": "object", "additionalProperties": false, "required": ["meeting_id"],
+      "properties": {
+        "meeting_id": {"type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$"},
+        "municipality": {"$ref": "#/$defs/optionalShortText"},
+        "meeting_body": {"$ref": "#/$defs/optionalShortText"},
+        "meeting_date": {"$ref": "#/$defs/optionalDate"}
+      }
+    },
+    "agendaItem": {
+      "type": "object", "additionalProperties": false, "required": ["displayed_number", "coverage", "item_versions"],
+      "properties": {
+        "item_key": {"$ref": "#/$defs/optionalItemKey"},
+        "displayed_number": {"$ref": "#/$defs/itemNumber"},
+        "title": {"$ref": "#/$defs/optionalShortText"},
+        "coverage": {"enum": ["full", "partial", "referenced"],
+                     "description": "full: analysed completely; partial: some aspects only; referenced: cited for context, not analysed."},
+        "item_versions": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/itemVersion"}}
+      }
+    },
+    "itemVersion": {
+      "type": "object", "additionalProperties": false,
+      "required": ["item_version_id", "document_version_id", "displayed_number", "run_id"],
+      "properties": {
+        "item_version_id": {"$ref": "#/$defs/itemVersionId"},
+        "document_version_id": {"$ref": "#/$defs/documentVersionId"},
+        "displayed_number": {"$ref": "#/$defs/itemNumber"},
+        "start_page": {"$ref": "#/$defs/optionalPage"},
+        "end_page": {"$ref": "#/$defs/optionalPage"},
+        "run_id": {"$ref": "#/$defs/runId"}
+      }
+    },
+    "sourceDocument": {
+      "type": "object", "additionalProperties": false, "required": ["role", "registration", "versions"],
+      "properties": {
+        "document_id": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$"},
+        "role": {"$ref": "#/$defs/documentRole"},
+        "registration": {"enum": ["registered", "external_unregistered"]},
+        "versions": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"$ref": "#/$defs/documentVersion"}}
+      }
+    },
+    "documentVersion": {
+      "type": "object", "additionalProperties": false, "required": ["document_version_id", "sha256", "source_url"],
+      "properties": {
+        "document_version_id": {"$ref": "#/$defs/documentVersionId"},
+        "filename": {"$ref": "#/$defs/optionalShortText"},
+        "sha256": {"$ref": "#/$defs/optionalSha256"},
+        "page_count": {"$ref": "#/$defs/optionalPage"},
+        "source_url": {"$ref": "#/$defs/optionalUrl"},
+        "publication_date": {"$ref": "#/$defs/optionalDate"},
+        "discovered_at": {"$ref": "#/$defs/optionalDateTime"},
+        "ingested_at": {"$ref": "#/$defs/optionalDateTime"}
+      }
+    },
+    "researchPackage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["export_id", "run_id", "package_schema_version", "run_manifest_sha256"],
+      "properties": {
+        "export_id": {"$ref": "#/$defs/exportId"},
+        "run_id": {"$ref": "#/$defs/runId"},
+        "package_schema_version": {"enum": ["1.1"]},
+        "run_manifest_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "evidence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["evidence_id", "evidence_type", "document_version_id", "sha256", "start_page", "end_page",
+                   "description"],
+      "properties": {
+        "evidence_id": {"$ref": "#/$defs/localId"},
+        "evidence_type": {"enum": ["source_document", "external_unregistered"]},
+        "document_version_id": {"$ref": "#/$defs/documentVersionId"},
+        "sha256": {"$ref": "#/$defs/optionalSha256"},
+        "start_page": {"$ref": "#/$defs/optionalPage"},
+        "end_page": {"$ref": "#/$defs/optionalPage"},
+        "page_reference": {"const": "physical_1_based"},
+        "item_key": {"$ref": "#/$defs/optionalItemKey"},
+        "item_version_id": {"$ref": "#/$defs/optionalItemVersionId"},
+        "run_id": {"$ref": "#/$defs/optionalRunId"},
+        "export_id": {"$ref": "#/$defs/optionalExportId"},
+        "excerpt": {"$ref": "#/$defs/optionalText"},
+        "description": {"$ref": "#/$defs/text"},
+        "source_url": {"$ref": "#/$defs/optionalUrl"}
+      }
+    },
+    "claim": {
+      "type": "object", "additionalProperties": false,
+      "required": ["claim_id", "statement", "classification", "basis", "item_keys", "evidence_ids"],
+      "properties": {
+        "claim_id": {"$ref": "#/$defs/localId"},
+        "statement": {"$ref": "#/$defs/text"},
+        "classification": {
+          "enum": ["reported_fact", "forecast_or_estimate", "proposal", "staff_recommendation",
+                   "committee_recommendation", "adopted_decision", "amendment", "recorded_vote",
+                   "analytical_interpretation", "unresolved_claim"]
+        },
+        "basis": {"enum": ["source_fact", "calculation", "interpretation"]},
+        "item_keys": {"$ref": "#/$defs/itemKeyList"},
+        "evidence_ids": {"$ref": "#/$defs/localIdList"},
+        "financial_fact_ids": {"$ref": "#/$defs/localIdList"},
+        "uncertainty": {"$ref": "#/$defs/optionalText"}
+      }
+    },
+    "financialFact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["fact_id", "label", "amount", "currency", "unit", "fiscal_year", "measure", "sign_convention",
+                   "recurrence", "derivation", "approval_status", "item_keys", "evidence_ids"],
+      "properties": {
+        "fact_id": {"$ref": "#/$defs/localId"},
+        "label": {"$ref": "#/$defs/shortText"},
+        "amount": {"$ref": "#/$defs/decimal"},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+        "unit": {"enum": ["currency_units", "thousands", "millions", "percent", "count", "other"]},
+        "fiscal_year": {"type": ["string", "null"], "pattern": "^\\d{4}(-\\d{2}|-\\d{4})?$"},
+        "reporting_period": {"$ref": "#/$defs/optionalShortText"},
+        "fund_or_reserve": {"$ref": "#/$defs/optionalShortText"},
+        "department_or_service": {"$ref": "#/$defs/optionalShortText"},
+        "capital_project_id": {"$ref": "#/$defs/optionalShortText"},
+        "measure": {"enum": ["budget", "actual", "forecast", "variance", "balance", "commitment", "transfer",
+                             "funding_source", "expenditure", "revenue", "other"]},
+        "sign_convention": {"enum": ["positive_is_increase_or_surplus", "positive_is_cost_or_deficit",
+                                     "as_reported_unsigned", "not_applicable"]},
+        "recurrence": {"enum": ["recurring", "one_time", "undetermined"]},
+        "derivation": {"enum": ["reported", "derived"]},
+        "approval_status": {"enum": ["not_applicable", "proposed", "recommended", "approved", "not_established"]},
+        "transfer_state": {"enum": ["not_applicable", "proposed", "actual", "not_established"]},
+        "funding_state": {"enum": ["not_applicable", "identified_source", "approved_expenditure", "not_established"]},
+        "calculation": {"$ref": "#/$defs/calculation"},
+        "item_keys": {"$ref": "#/$defs/itemKeyList"},
+        "evidence_ids": {"$ref": "#/$defs/localIdList"}
+      }
+    },
+    "calculation": {
+      "type": ["object", "null"], "additionalProperties": false, "required": ["method", "operands", "description"],
+      "properties": {
+        "method": {"enum": ["sum", "difference", "other"],
+                   "description": "sum: amount = sum(coefficient x operand); difference: amount = operand1 - operand2; other: described only (not machine-checked)."},
+        "operands": {
+          "type": "array", "minItems": 1, "maxItems": 100,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["fact_id"],
+            "properties": {"fact_id": {"$ref": "#/$defs/localId"}, "coefficient": {"enum": ["1", "-1"]}}
+          }
+        },
+        "description": {"$ref": "#/$defs/text"}
+      }
+    },
+    "financialRelationship": {
+      "type": "object", "additionalProperties": false, "required": ["relationship_id", "type", "from_fact_id", "to_fact_id"],
+      "properties": {
+        "relationship_id": {"$ref": "#/$defs/localId"},
+        "type": {"enum": ["included_in", "offsets", "overlaps", "transfers_to", "supersedes", "requires_reconciliation"]},
+        "from_fact_id": {"$ref": "#/$defs/localId"},
+        "to_fact_id": {"$ref": "#/$defs/localId"},
+        "note": {"$ref": "#/$defs/optionalText"},
+        "evidence_ids": {"$ref": "#/$defs/localIdList"}
+      }
+    },
+    "recommendation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["recommendation_id", "item_keys", "source_body", "classification", "text", "evidence_ids"],
+      "properties": {
+        "recommendation_id": {"$ref": "#/$defs/localId"},
+        "item_keys": {"$ref": "#/$defs/itemKeyList"},
+        "source_body": {"enum": ["administration", "committee", "board", "other"]},
+        "classification": {"enum": ["proposal", "staff_recommendation", "committee_recommendation"]},
+        "text": {"$ref": "#/$defs/text"},
+        "evidence_ids": {"$ref": "#/$defs/nonEmptyLocalIdList"},
+        "claim_ids": {"$ref": "#/$defs/localIdList"}
+      }
+    },
+    "outcome": {
+      "type": "object", "additionalProperties": false,
+      "required": ["outcome_id", "item_keys", "classification", "description", "evidence_ids"],
+      "description": "Official outcomes. An agenda alone never establishes adoption; anything other than not_established needs minutes, an official decision record or a recorded vote as evidence.",
+      "properties": {
+        "outcome_id": {"$ref": "#/$defs/localId"},
+        "item_keys": {"$ref": "#/$defs/itemKeyList"},
+        "recommendation_id": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$"},
+        "classification": {"enum": ["adopted_decision", "amendment", "recorded_vote", "deferred", "referred",
+                                    "defeated", "withdrawn", "not_established"]},
+        "description": {"$ref": "#/$defs/text"},
+        "evidence_ids": {"$ref": "#/$defs/localIdList"},
+        "vote": {
+          "type": ["object", "null"], "additionalProperties": false, "required": ["in_favour", "opposed"],
+          "properties": {
+            "in_favour": {"type": "integer", "minimum": 0, "maximum": 1000},
+            "opposed": {"type": "integer", "minimum": 0, "maximum": 1000},
+            "abstained": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000},
+            "absent": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000}
+          }
+        }
+      }
+    },
+    "endpoint": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "id"],
+      "properties": {
+        "kind": {"enum": ["item", "document_version", "claim", "financial_fact", "recommendation", "outcome", "evidence"]},
+        "id": {"type": "string", "minLength": 1, "maxLength": 120}
+      }
+    },
+    "relationship": {
+      "type": "object", "additionalProperties": false, "required": ["relationship_id", "type", "from", "to"],
+      "properties": {
+        "relationship_id": {"$ref": "#/$defs/localId"},
+        "type": {"enum": ["references", "depends_on", "related_to", "amends", "supersedes", "contradicts", "supports",
+                          "same_subject"]},
+        "from": {"$ref": "#/$defs/endpoint"},
+        "to": {"$ref": "#/$defs/endpoint"},
+        "note": {"$ref": "#/$defs/optionalText"},
+        "evidence_ids": {"$ref": "#/$defs/localIdList"}
+      }
+    },
+    "dependency": {
+      "type": "object", "additionalProperties": false, "required": ["dependency_id", "on", "reason"],
+      "description": "Sources the research depends on beyond its cited evidence (e.g. a related report whose revision would affect the conclusions). Used to derive freshness.",
+      "properties": {
+        "dependency_id": {"$ref": "#/$defs/localId"},
+        "on": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "id"],
+          "properties": {"kind": {"enum": ["document_version", "item"]},
+                         "id": {"type": "string", "minLength": 1, "maxLength": 120}}
+        },
+        "reason": {"$ref": "#/$defs/text"},
+        "claim_ids": {"$ref": "#/$defs/localIdList"}
+      }
+    },
+    "summary": {
+      "type": "object", "additionalProperties": false, "required": ["summary_id", "scope", "text"],
+      "properties": {
+        "summary_id": {"$ref": "#/$defs/localId"},
+        "scope": {"enum": ["record", "item"]},
+        "item_keys": {"$ref": "#/$defs/itemKeyList"},
+        "text": {"$ref": "#/$defs/text"},
+        "claim_ids": {"$ref": "#/$defs/localIdList"}
+      }
+    },
+    "observation": {
+      "type": "object", "additionalProperties": false, "required": ["observation_id", "text"],
+      "description": "Analytical interpretation; never a source fact.",
+      "properties": {
+        "observation_id": {"$ref": "#/$defs/localId"},
+        "category": {"enum": ["financial", "operational", "historical", "policy", "other"]},
+        "text": {"$ref": "#/$defs/text"},
+        "item_keys": {"$ref": "#/$defs/itemKeyList"},
+        "claim_ids": {"$ref": "#/$defs/localIdList"},
+        "evidence_ids": {"$ref": "#/$defs/localIdList"}
+      }
+    },
+    "issue": {
+      "type": "object", "additionalProperties": false, "required": ["issue_id", "type", "description"],
+      "properties": {
+        "issue_id": {"$ref": "#/$defs/localId"},
+        "type": {"enum": ["information_gap", "discrepancy", "potential_double_counting", "inconsistent_reserve_balance",
+                          "contradictory_statement", "missing_provenance", "other"]},
+        "description": {"$ref": "#/$defs/text"},
+        "related_ids": {"$ref": "#/$defs/localIdList"},
+        "evidence_ids": {"$ref": "#/$defs/localIdList"}
+      }
+    },
+    "question": {
+      "type": "object", "additionalProperties": false, "required": ["question_id", "text", "evidence_ids"],
+      "properties": {
+        "question_id": {"$ref": "#/$defs/localId"},
+        "text": {"$ref": "#/$defs/text"},
+        "item_keys": {"$ref": "#/$defs/itemKeyList"},
+        "evidence_ids": {"$ref": "#/$defs/localIdList"},
+        "rationale": {"$ref": "#/$defs/optionalText"}
+      }
+    },
+    "verificationEvent": {
+      "type": "object", "additionalProperties": false, "required": ["event_id", "kind", "recorded_at", "operator"],
+      "description": "Recorded only by an authorized operator control in the Workbench, never supplied in an import.",
+      "properties": {
+        "event_id": {"$ref": "#/$defs/localId"},
+        "kind": {"enum": ["evidence_reviewed", "approved_for_use", "released"]},
+        "recorded_at": {"$ref": "#/$defs/optionalDateTime"},
+        "operator": {"$ref": "#/$defs/shortText"},
+        "use": {"enum": ["council_office_briefing", "voterhub_editorial_draft", "internal_research"]},
+        "note": {"$ref": "#/$defs/optionalText"}
+      }
+    },
+    "status": {
+      "type": "object", "additionalProperties": false,
+      "description": "Workbench-assigned state. An import may only state the initial values; lifecycle, freshness and events are derived or recorded by the Workbench.",
+      "properties": {
+        "lifecycle_stage": {"const": "analyzed_unverified"},
+        "freshness": {"const": "freshness_unknown"},
+        "verification_events": {"type": "array", "maxItems": 0, "items": {"$ref": "#/$defs/verificationEvent"}},
+        "approval_events": {"type": "array", "maxItems": 0, "items": {"$ref": "#/$defs/verificationEvent"}},
+        "release_events": {"type": "array", "maxItems": 0, "items": {"$ref": "#/$defs/verificationEvent"}}
+      }
+    },
+    "downstreamUse": {
+      "type": "object", "additionalProperties": false, "required": ["requested_uses"],
+      "properties": {
+        "requested_uses": {"type": "array", "maxItems": 3, "uniqueItems": true,
+                           "items": {"enum": ["council_office_briefing", "voterhub_editorial_draft", "internal_research"]}},
+        "restrictions": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/text"}}
+      }
+    }
+  }
+}

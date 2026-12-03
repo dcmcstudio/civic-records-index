@@ -14,7 +14,11 @@
     </label>
     <button class="btn" type="button" id="open-documents">Documents <span class="count" id="doc-count">0</span></button>
     <button class="btn" type="button" id="open-review">Review queue <span class="count" id="review-count">0</span></button>
+    <label class="run-picker" id="process-agenda-label" hidden>Agenda to process
+      <select id="process-agenda" aria-label="Agenda version to process"></select>
+    </label>
     <button class="btn primary" type="button" id="start-processing">Process documents</button>
+    <button class="btn" type="button" id="open-research">Research <span class="count" id="research-count">0</span></button>
     <button class="btn accent" type="button" id="open-export" disabled>Export research package <span class="count" id="export-count">0</span></button>
   </div>
 </section>
@@ -175,6 +179,45 @@
     <p class="span-2 notice error" id="declaration-error" hidden></p>
     <div class="span-2 actions"><button class="btn" type="button" id="declaration-cancel">Cancel</button><button class="btn primary" type="submit" id="declaration-submit">Save decision</button></div>
   </form>
+</dialog>
+
+<dialog id="research-dialog" class="wide" aria-labelledby="research-title">
+  <form method="dialog" class="dialog-head"><h2 id="research-title">Research records</h2><button class="btn small" aria-label="Close">Close</button></form>
+  <p class="muted small">Imported research is untrusted content produced outside the Workbench. Every record starts as <strong>analyzed — unverified</strong>. Research progress, freshness, evidence verification and approval are separate from attachment review, extraction review and boundary verification. Evidence review, approval for downstream use and release are <strong>not available in this version</strong> (fail closed: nothing is approved).</p>
+  <details class="audit"><summary>Status dimensions</summary><dl class="kv" id="research-dimensions"></dl></details>
+
+  <section class="research-grid">
+    <form id="research-import-form" class="upload" aria-labelledby="research-import-title">
+      <h3 id="research-import-title">Import research record</h3>
+      <label class="file-pick">Research record JSON (schema civic-records-index/research-record 1.0)
+        <input type="file" id="research-file" accept="application/json,.json">
+      </label>
+      <label class="check"><input type="checkbox" id="research-ack"> This file contains only public-source research — no Council Office notes, constituent cases, private correspondence or confidential information.</label>
+      <p class="muted small">Automated checks look for some signs of private information but cannot detect all confidential or personal information. The file is checked against this meeting's exports, runs, document versions and item identities; nothing is fetched.</p>
+      <label>Operator (optional) <input id="research-operator" maxlength="80" autocomplete="name"></label>
+      <div class="actions"><button class="btn primary" type="submit" id="research-import-submit">Import</button></div>
+      <div id="research-import-result" class="small" aria-live="polite"></div>
+    </form>
+    <form id="source-check-form" class="upload" aria-labelledby="source-check-title">
+      <h3 id="source-check-title">Manual source check</h3>
+      <p class="small" id="source-check-last"></p>
+      <p class="muted small">Record that you checked the official municipal source for new or changed documents. There is no automated portal monitoring; without a recorded check, freshness stays unknown.</p>
+      <label>Result
+        <select id="source-check-result">
+          <option value="no_new_releases_found">No new or changed documents found</option>
+          <option value="new_releases_found">New or changed documents found</option>
+          <option value="check_incomplete">Check incomplete</option>
+        </select>
+      </label>
+      <label>Official source checked (optional URL) <input id="source-check-url" type="url" placeholder="https://…"></label>
+      <label>Note <span class="req">required</span><textarea id="source-check-note" rows="2" maxlength="2000" placeholder="What was checked, and what was found?"></textarea></label>
+      <div class="actions"><button class="btn" type="submit">Record check</button></div>
+    </form>
+  </section>
+
+  <section class="detail-section"><h3>Research inventory</h3><div id="research-inventory"></div></section>
+  <section class="detail-section" id="research-detail" hidden></section>
+  <section class="detail-section"><h3>Agenda versions and item identities</h3><div id="research-identities"></div></section>
 </dialog>
 
 <dialog id="queue-dialog" aria-labelledby="queue-title">
