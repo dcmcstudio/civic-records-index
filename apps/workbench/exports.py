@@ -156,6 +156,8 @@ def create_export(config, meeting_id, run_id, selection):
     try:
         index_items, files = [], []
         meta_cache = {}
+        review = reviews.overview(config, meeting_id, run_id)
+        declarations = review['appendix_declarations']
 
         def metadata(number):
             if number not in meta_cache:
@@ -171,7 +173,24 @@ def create_export(config, meeting_id, run_id, selection):
                                 'source_url': agenda.get('source_url')},
                      'start_page': item['start_page'], 'end_page': item['end_page'],
                      'page_reference': 'physical_1_based', 'boundary_status': item.get('status'),
-                     'review_status': 'unreviewed',
+                     # Three separate review dimensions (schema 1.1). Extraction/boundaries have no operator
+                     # review yet; attachment review comes from the operator review log.
+                     'review': {'extraction': item.get('review_status') or 'unreviewed',
+                                'attachment': review['items'].get(number, {}).get('attachment_review',
+                                                                                  'not_applicable'),
+                                'research': 'local_research_package_unverified'},
+                     'appendix_declarations': [
+                         {'appendix': d['appendix'], 'declaration_untrusted': d.get('declaration'),
+                          'source_pages': d.get('source_pages'), 'status': d['declaration_status'],
+                          'resolution': _resolution(d['decision']) if d['declaration_status'] != 'unresolved'
+                          else None}
+                         for d in declarations if d['item'] == number],
+                     'processor_findings_audit': {
+                         'note': 'Original processor output for this run, unchanged; see review fields for the '
+                                 'current operator status.',
+                         'review_status': item.get('review_status'),
+                         'external_candidates': meta.get('external_candidates', []),
+                         'unresolved_appendix_declarations': meta.get('unresolved_appendix_declarations', [])},
                      'embedded_attachments': [{'title_untrusted': a['title'], 'folder': a['folder'],
                                                'start_page': a['start_page'], 'end_page': a['end_page']}
                                               for a in meta.get('embedded_attachments', [])],
@@ -243,7 +262,9 @@ def create_export(config, meeting_id, run_id, selection):
                                'text': text_entry, 'active_content': active,
                                'note': 'Original source file copied unmodified (not neutralized); open with PDF '
                                        'JavaScript disabled.',
-                               'associations': [{'item': d['item'], 'state': d['state'], 'basis': d['basis'],
+                               'associations': [{'item': d['item'], 'state': d['state'],
+                                                 'attachment_status': reviews.association_status(d),
+                                                 'basis': d['basis'],
                                                  'evidence_note_operator': d['evidence_note'],
                                                  'source_page': d['source_page'], 'review_id': d['review_id'],
                                                  'recorded_at': d['recorded_at']} for d in group]})
@@ -255,7 +276,8 @@ def create_export(config, meeting_id, run_id, selection):
                     continue
                 entry['unconfirmed_external_candidates'].append({
                     'filename': cand['filename'], 'appendix': cand.get('appendix'), 'source_page': cand.get('source_page'),
-                    'state': decision['state'] if decision else 'needs_review', 'included': False})
+                    'state': decision['state'] if decision else 'needs_review',
+                    'attachment_status': reviews.association_status(decision), 'included': False})
 
         items_line = ', '.join(plan['all_items']) or '(attachments only)'
         meeting_line = (f'{meeting["municipality"]} — {meeting["meeting_body"]} — {meeting["meeting_date"]} — '
@@ -265,7 +287,7 @@ def create_export(config, meeting_id, run_id, selection):
         if supporting:
             prompt += SUPPORTING_PROMPT_NOTE
         (staging / 'RESEARCH_PROMPT.md').write_text(prompt, encoding='utf-8', newline='\n')
-        index = {'schema': 'civic-records-index/research-package', 'schema_version': '1.0',
+        index = {'schema': 'civic-records-index/research-package', 'schema_version': '1.1',
                  'export_id': export_id, 'created_at': timestamp(), 'meeting': meeting, 'run_id': run_id,
                  'run_manifest_sha256': sha256_file(run / 'manifest.json'),
                  'status': 'local_research_package_unverified', 'publication_status': 'not_for_publication',
@@ -306,6 +328,15 @@ def create_export(config, meeting_id, run_id, selection):
             'attachments': len(index_attachments), 'supporting_documents': len(supporting),
             'supporting_active_content': [s['filename'] for s in supporting if s['active_content']['detected']],
             'files': len(files), 'prompt': prompt}
+
+
+def _resolution(decision):
+    if not decision:
+        return None
+    return {'state': decision['state'], 'review_id': decision['review_id'], 'recorded_at': decision['recorded_at'],
+            'embedded_attachment': decision.get('embedded_attachment'),
+            'document': (decision.get('document') or {}).get('filename'),
+            'evidence_note_operator': decision.get('evidence_note'), 'source_page': decision.get('source_page')}
 
 
 def list_exports(config, meeting_id):

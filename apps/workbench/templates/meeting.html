@@ -123,6 +123,9 @@
     <label class="span-2">Supporting document
       <select name="document" id="review-document" required></select>
     </label>
+    <label class="span-2">Also resolves appendix declaration (optional)
+      <select name="appendix" id="review-appendix"></select>
+    </label>
     <p class="span-2 small" id="review-current" aria-live="polite"></p>
     <label>Original agenda page (evidence) <span class="req" id="review-page-req">required</span>
       <input name="source_page" id="review-page" type="number" min="1" inputmode="numeric">
@@ -137,6 +140,40 @@
     <p class="span-2 muted small" id="review-help">Decisions are appended to this meeting's review log. They never change processor output and are not verification for publication.</p>
     <p class="span-2 notice error" id="review-error" hidden></p>
     <div class="span-2 actions"><button class="btn" type="button" id="review-cancel">Cancel</button><button class="btn primary" type="submit" id="review-submit">Save decision</button></div>
+  </form>
+</dialog>
+
+<dialog id="declaration-dialog" aria-labelledby="declaration-title">
+  <form method="dialog" class="dialog-head"><h2 id="declaration-title">Resolve appendix declaration</h2><button class="btn small" aria-label="Close">Close</button></form>
+  <form id="declaration-form" class="form-grid" novalidate>
+    <input type="hidden" name="item" id="declaration-item">
+    <input type="hidden" name="appendix" id="declaration-appendix">
+    <p class="span-2 quote" id="declaration-quote"></p>
+    <p class="span-2 small" id="declaration-current" aria-live="polite"></p>
+    <label>Decision
+      <select name="action" id="declaration-action">
+        <option value="resolve_embedded">Resolve with an embedded attachment</option>
+        <option value="dismiss">Dismiss (not an appendix of this item / not provided)</option>
+        <option value="clear">Clear decision (back to unresolved)</option>
+      </select>
+    </label>
+    <label>Embedded attachment of this item
+      <select name="attachment" id="declaration-attachment"></select>
+    </label>
+    <label>Original agenda page (evidence) <span class="req" id="declaration-page-req">required</span>
+      <input name="source_page" id="declaration-page" type="number" min="1" inputmode="numeric">
+    </label>
+    <div class="field-help small muted" id="declaration-page-help"></div>
+    <label class="span-2">Evidence note <span class="req" id="declaration-note-req">required</span>
+      <textarea name="evidence_note" id="declaration-note" rows="3" maxlength="2000" placeholder="What on the cited pages shows this attachment is the declared appendix?"></textarea>
+    </label>
+    <label class="span-2">Operator (optional)
+      <input name="operator" id="declaration-operator" maxlength="80" autocomplete="name">
+    </label>
+    <p class="span-2 small" id="declaration-help"></p>
+    <p class="span-2 muted small">To resolve with a separate supporting PDF, use <em>Associate a supporting document…</em> and choose this appendix. Decisions are appended to the review log; processor output is never changed.</p>
+    <p class="span-2 notice error" id="declaration-error" hidden></p>
+    <div class="span-2 actions"><button class="btn" type="button" id="declaration-cancel">Cancel</button><button class="btn primary" type="submit" id="declaration-submit">Save decision</button></div>
   </form>
 </dialog>
 
