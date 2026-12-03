@@ -4,7 +4,7 @@ Updated: 2026-12-02
 ## State
 New independent public MIT-licensed repository. `main` retains original README/LICENSE/.gitignore (unchanged).
 As of 2026-12-01 `dev` contains the offline PDF processor (PR #7) and the local research Workbench (PR #8); see
-"Integration into dev" below. No D1 database, public API, automated agent or Cloudflare deployment yet.
+"Integration into dev" below. As of 2026-12-02 `dev` also contains effective review statuses (PR #9, merge `c223aa0`). No D1 database, public API, automated agent or Cloudflare deployment yet.
 
 ## Decisions
 See DECISIONS.md and AGENTS.md. Initial architecture: Cloudflare Workers + D1 metadata/index, temporary SharePoint cache later, source-specific municipality adapters, deterministic discovery/extraction before optional LLM analysis. Public data service feeds Council Office and VoterHub through distinct consumers and authorization boundaries. A human approves public publication and cached file deletion.
@@ -244,3 +244,24 @@ Operator action: 7.2 Appendix B in the live workspace is still unresolved — re
 2026-11-30 smoke-test export `export-20261130T232248Z-05af95` that is still in the meeting's exports folder.
 Remaining: no operator review of extraction boundaries yet (shown honestly as processor `unreviewed`); processor
 matching remains prefix/filename-based (suggestions live in the workbench only); GitHub CI for this branch pending.
+
+## 2026-12-02 — Integration of PR #9 into dev
+Gemini independently approved PR #9 (`feature/effective-review-status`); ChatGPT verified its latest successful GitHub
+CI run; the human owner authorized integration. Performed by Claude. Not merged to `main`, not deployed; no database
+changes; no workspace data touched.
+
+- Pre-checks: PR #9 HEAD = `f08656d3b738ef8bd77692b108240abbd14b0af1` (the reviewed commit), base `dev` at `e001b32`,
+  mergeable/clean. CI on `f08656d`: push run 47022932442 and pull_request run 47022970155 — 4/4 jobs each
+  (ubuntu/windows × Python 3.11/3.14), 67 processor + 104 workbench tests.
+- Merged with a merge commit pinned to the reviewed head (`--match-head-commit`): **`c223aa0`**. Merge tree
+  `8074671` is identical to the tree of `f08656d`; diff vs. old `dev` is the same 11 files (+1113/−81).
+- Local `dev` fast-forwarded to `c223aa0`. Local regression (Windows, Python 3.14.7, PyMuPDF 1.28.2, `.venv`):
+  processor 67 OK; workbench 104 OK (1 skipped — symlink privilege on Windows). 171 total.
+- Dev CI for `c223aa0`: push run 47027008420 and pull_request run 47027016359 (draft PR #1 dev→main) succeeded.
+- Preserved: meeting workspaces, source documents, processor manifests and `reviews.jsonl` under
+  `C:\CivicRecords\Workbench` were not read or modified. The running Workbench was left running (it was started from
+  this checkout; the files on disk are unchanged because the trees are identical) — the operator restarts it manually.
+- `feature/effective-review-status` retained (local and remote). No other PRs touched; `main` unchanged.
+
+Operator actions still open: restart the Workbench; resolve 7.2 Appendix B in the live workspace (item 7.2 →
+"Resolve with this attachment…"). Remaining limitations as listed in the PR #9 section above.

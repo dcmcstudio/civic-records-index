@@ -72,3 +72,9 @@ deliberate changes that must pass CI on Windows and Linux and a local benchmark 
   `reviews.jsonl`; entries without `kind` are associations. A resolution that depends on an association lapses when
   that association is no longer active. Matching suggestions are deterministic hints computed in the workbench and are
   never applied automatically; processor matching rules and manifests are unchanged.
+
+## 2026-12-02 — PR #9 integrated into dev
+- After Gemini's independent approval, ChatGPT's CI verification and explicit human authorization, PR #9 was merged into
+  `dev` with a merge commit (`c223aa0`) pinned to the reviewed head `f08656d`, matching the PR #7/#8 convention. Effective
+  review statuses and appendix-declaration resolution are now part of the controlled local Workbench on `dev`; still
+  unverified research tooling, no deployment, `main` unchanged until a separate promotion review.

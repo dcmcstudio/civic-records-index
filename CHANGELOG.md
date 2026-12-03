@@ -75,3 +75,11 @@
   "Appendix X" prefix (December 7 item 7.2 Appendix B).
 - Research package index schema 1.1 (review dimensions, declaration resolutions, attachment statuses, processor
   findings audit). 18 new synthetic regression tests (104 workbench + 67 processor).
+
+## 2026-12-02 — PR #9 integration into dev
+- Merged PR #9 (effective review statuses and appendix-declaration resolution) into `dev` (merge commit `c223aa0`, tree
+  identical to reviewed head `f08656d`) after Gemini's independent approval, ChatGPT's CI verification and human
+  authorization.
+- CI green on the PR head and on `dev` (Windows + Linux, Python 3.11/3.14; 67 processor + 104 workbench tests). Local
+  regression on `dev`: 171 tests, 1 Windows symlink-permission skip.
+- No changes to `main`, no deployment, no database changes, no branches deleted, no workspace data modified.
