@@ -1,0 +1,6 @@
+# Workbench web dependencies (in addition to the repository requirements.txt).
+# Pinned to the versions the workbench tests were verified with. Flask pulls Werkzeug, Jinja2,
+# MarkupSafe, itsdangerous, click and blinker; Werkzeug is pinned too because its development
+# server is what binds the workbench to 127.0.0.1.
+flask==3.1.3
+werkzeug==3.1.9

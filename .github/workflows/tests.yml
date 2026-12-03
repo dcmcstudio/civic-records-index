@@ -1,0 +1,57 @@
+name: Python regression tests
+
+on:
+  push:
+    branches: [main, dev, 'feature/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unittest:
+    name: unittest (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install pinned dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          if [ -f apps/workbench/requirements.txt ]; then python -m pip install -r apps/workbench/requirements.txt; fi
+          python -c "import pymupdf, sys; print(sys.version); print('PyMuPDF', pymupdf.VersionBind)"
+
+      - name: Run test suite
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -o pipefail
+          python -m unittest discover -s tests -v 2>&1 | tee unittest.log
+          if [ -d apps/workbench/tests ]; then
+            python -m unittest discover -s apps/workbench/tests -v 2>&1 | tee -a unittest.log
+          fi
+          # Fail if discovery silently found nothing, or any run did not end in OK.
+          ran=$(grep -E '^Ran [0-9]+ tests? in' unittest.log | awk '{s+=$2} END {print s+0}')
+          echo "Total tests run: $ran"
+          test "$ran" -gt 0
+          ! grep -Eq '^FAILED \(' unittest.log

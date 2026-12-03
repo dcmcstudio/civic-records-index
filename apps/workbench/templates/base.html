@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>{% block title %}Civic Records Workbench{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body data-csrf="{{ csrf_token() }}" {% block body_attrs %}{% endblock %}>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('workbench.library') }}">
+      <span class="brand-mark" aria-hidden="true">CR</span>
+      <span class="brand-text">Civic Records <strong>Workbench</strong></span>
+    </a>
+    <span class="env-badge" title="Runs only on this computer (127.0.0.1). Nothing is verified or published.">Local · unverified research</span>
+    <nav class="topnav" aria-label="Primary">
+      <a href="{{ url_for('workbench.library') }}">Meeting library</a>
+    </nav>
+  </header>
+  {% block content %}{% endblock %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>

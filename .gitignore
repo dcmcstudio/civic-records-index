@@ -155,3 +155,68 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# ---- Civic Records Index: never commit municipal sources or generated research output ----
+# Python caches, virtual environments and tooling
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Real source documents and extracted output. Tests build synthetic PDFs in temp dirs.
+*.pdf
+*.PDF
+out/
+output/
+meeting-*/
+*-remediated/
+**/reviewed-splits/
+**/text/page-*.txt
+**/item-*/text.md
+**/item-*/metadata.json
+**/attachment-*/text.md
+structure.json
+.*.staging-*/
+ranges.json
+# Generated package manifests and per-item package folders (any location).
+manifest.json
+**/item-*/
+**/attachment-*/
+**/text/*-????????/
+
+# ---- Local workbench data (must live outside the repository; these are a second line of defence) ----
+# The workbench refuses data roots inside any Git working tree; if data is copied in anyway, never commit it.
+**/Workbench/Meetings/
+**/Workbench/config.json
+CivicRecords/
+**/Meetings/*/sources/
+**/Meetings/*/runs/
+**/Meetings/*/jobs/
+**/Meetings/*/exports/
+**/Meetings/*/cache/
+meeting.json
+sources.json
+reviews.jsonl
+research-index.json
+RESEARCH_PROMPT.md
+run-*/
+job-*.json
+export-*/
+.export-*.staging/
+.incoming-*/
+.*.tmp
+*.text.md
+# Rendered page previews and other raster output.
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+# Local configuration and diagnostics that may name private paths.
+config.json
+*.dmp
