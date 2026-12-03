@@ -63,3 +63,15 @@
 - CI green on the retargeted PR #8 and on `dev` (Windows + Linux, Python 3.11/3.14; 67 processor + 86 workbench
   tests). Local regression on `dev`: 153 tests, 1 Windows symlink-permission skip.
 - No changes to `main`, no deployment, no database changes, no branches deleted.
+
+## 2026-12-02 — Effective review statuses and appendix-declaration resolution
+- Workbench statuses are now derived from processor findings plus the latest operator decision everywhere (tree,
+  item details, Run findings, queue, exports): unresolved, confirmed, manually associated, rejected. Remaining
+  counts exclude reviewed candidates; the queue also counts unresolved appendix declarations.
+- Separate attachment, extraction and research review dimensions; original processor findings and per-item review
+  history kept in labelled audit sections.
+- Operator resolution of unmatched appendix declarations (embedded attachment, supporting document, dismiss, clear)
+  in the append-only review log, with deterministic suggestions for embedded attachments bookmarked without their
+  "Appendix X" prefix (December 7 item 7.2 Appendix B).
+- Research package index schema 1.1 (review dimensions, declaration resolutions, attachment statuses, processor
+  findings audit). 18 new synthetic regression tests (104 workbench + 67 processor).

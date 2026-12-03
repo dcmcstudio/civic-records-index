@@ -64,6 +64,14 @@ ul.plain li { margin: 4px 0; }
 .status-completed, .status-operator_confirmed, .status-operator_associated, .status-exported { background: var(--ok-bg); color: var(--ok); border-color: #b7dcc0; }
 .status-partial, .status-needs_review, .status-unreviewed, .status-skipped, .status-none { background: var(--warn-bg); color: var(--warn); border-color: #ecd391; }
 .status-failed, .status-timed_out, .status-interrupted, .status-operator_rejected { background: var(--err-bg); color: var(--err); border-color: #f0b8b1; }
+/* Effective review statuses (operator log), distinct from processor findings. */
+.status-confirmed, .status-manually_associated, .status-resolved_embedded, .status-resolved_supporting, .status-reviewed { background: var(--ok-bg); color: var(--ok); border-color: #b7dcc0; }
+.status-unresolved { background: var(--warn-bg); color: var(--warn); border-color: #ecd391; }
+.status-rejected { background: var(--err-bg); color: var(--err); border-color: #f0b8b1; }
+.status-dismissed, .status-not_applicable, .status-not_exported, .status-exported_unverified, .status-processor { background: var(--info-bg); color: var(--navy-2); border-color: #bcd3ec; }
+details.audit { margin: 12px 0 4px; border: 1px dashed var(--line); border-radius: 6px; padding: 6px 10px; }
+details.audit > summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--navy); }
+details.audit .audit-note { font-size: 12px; }
 .status-running { background: var(--info-bg); color: var(--navy-2); border-color: #bcd3ec; }
 
 /* library */

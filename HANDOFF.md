@@ -1,5 +1,5 @@
 # Engineering handoff — Civic Records Index
-Updated: 2026-12-01
+Updated: 2026-12-02
 
 ## State
 New independent public MIT-licensed repository. `main` retains original README/LICENSE/.gitignore (unchanged).
@@ -195,3 +195,52 @@ integration in a fixed order. Performed by Claude. Not merged to `main`, not dep
 
 Next: operator use of the Workbench on `dev` with data root `C:\CivicRecords`; decide when `dev` is promoted to
 `main` (separate review); remaining limitations listed in the stabilization section above still apply.
+
+## 2026-12-02 — Effective review statuses and appendix-declaration resolution (branch `feature/effective-review-status`)
+Operator report from real use: after confirming AppendixC.pdf → 11.8.5 the Review queue showed 0, but the tree
+still said "1 external candidate", item details "review: unreviewed" and Run findings "needs review"; and item 7.2
+Appendix B stayed unresolved although its attachment is embedded on agenda pp. 16–17. Implemented by Claude.
+Not merged, not deployed.
+
+Investigation (read-only on `C:\CivicRecords\Workbench`):
+- The decision **did persist**: `reviews.jsonl` for `windsor-council-2026-12-07-workbench` has five append-only
+  entries for 11.8.5 (smoke-test confirm → clear → operator confirm → associate → confirm); latest state
+  `operator_confirmed`. The queue was correct.
+- The UI rendered processor-run fields as if they were current: tree chip from manifest `external_candidates`,
+  details chip from item `review_status` (always `unreviewed`), Run findings from the processor's
+  `supporting[].association_status` (`needs_review`). Exports hardcoded `review_status: 'unreviewed'`.
+- 7.2 Appendix B: the processor matches declarations to embedded attachments only when the bookmark title starts
+  with "Appendix <letter>". The bookmark is "GovDeals Details and Breakdown Report" (attachment-2, pp. 16–17), so
+  the declaration on p. 13 is `unresolved_not_embedded_or_supplied`. The workbench had no way to resolve it (the
+  "Associate a document…" action only links external supporting PDFs and left the declaration unresolved).
+
+Changes (workbench only; processor and manifests unchanged):
+- `reviews.py`: effective statuses `unresolved / confirmed / manually_associated / rejected`; per-item summaries
+  with three dimensions (attachment review from the log, extraction review = processor `review_status`, research
+  review from exports); `counts.outstanding`. New `appendix_declaration` entries in the same append-only log
+  (`resolve_embedded`, `resolve_supporting`, `dismiss`, `clear`; evidence required; supersedes chain). Older entries
+  without `kind` are read as associations. A supporting-document resolution lapses when its association is no longer
+  active (derived, nothing rewritten). Confirm/associate can carry `appendix` to resolve a declaration in one save.
+  Deterministic embedded-attachment **suggestions** (attachment title contained in the declaration, or ≥75% title
+  word overlap) — hints only.
+- UI: tree/details/Run findings/queue show effective statuses; review chips split into boundaries / attachments /
+  extraction / research; original processor findings and the item's review history in collapsed "audit" sections;
+  declaration dialog; association dialog "Also resolves appendix declaration".
+- Export `research-index.json` schema 1.1: per-item `review {extraction, attachment, research}` replaces
+  `review_status`; `appendix_declarations` with resolution; `attachment_status` on supporting associations and
+  unconfirmed candidates; `processor_findings_audit` with the original findings. Confirmed documents were already
+  included; unchanged rule: only for exported items they are associated with (use *Include descendants*).
+- Tests: `apps/workbench/tests/test_workbench_review_status.py` (18, synthetic agenda reproducing both cases).
+  Verified locally 2026-12-02 (Windows, Python 3.14.7, PyMuPDF 1.28.2): processor 67 OK; workbench 104 OK
+  (1 symlink skip).
+- Real-data check on a **copy** of the meeting folder (scratch data root under %TEMP%, port 8799): 11.8.5 shows
+  confirmed in tree/details/Run findings, outstanding = 1 (7.2 Appendix B) with suggestion attachment-2; resolving it
+  in the browser persisted across page reload and a server restart; queue 0; export 11.8 (+descendants) + 7.2
+  included AppendixC.pdf (`attachment_status: confirmed`) and the embedded resolution; no console errors. The live
+  meeting folder was hash-identical (211 files, cache excluded) before and after.
+
+Operator action: 7.2 Appendix B in the live workspace is still unresolved — resolve it in the Workbench (item 7.2 →
+"Resolve with this attachment…"). Note that 11.8/11.8.5 show research "exported (unverified)" because of the
+2026-11-30 smoke-test export `export-20261130T232248Z-05af95` that is still in the meeting's exports folder.
+Remaining: no operator review of extraction boundaries yet (shown honestly as processor `unreviewed`); processor
+matching remains prefix/filename-based (suggestions live in the workbench only); GitHub CI for this branch pending.

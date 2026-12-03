@@ -95,6 +95,35 @@ workbench refuses to start otherwise (`Refusing to start: Workbench data root �
    decision exists. Confirm/associate require an evidence note and the original agenda page that supports it.
    Decisions are appended to `reviews.jsonl` (each records the decision it supersedes); the latest decision per
    item/document wins, history is kept, and processor manifests are never changed.
+
+   **Statuses you see are effective statuses.** Every chip in the tree, item details, Run findings and the queue
+   is derived from the processor finding *plus* the latest operator decision:
+
+   | Attachment status | Meaning |
+   |---|---|
+   | *unresolved* | processor candidate (or declaration) with no current decision — counted as remaining |
+   | *confirmed* | operator confirmed a processor candidate |
+   | *manually associated* | operator associated a document the processor did not propose (or associated a candidate) |
+   | *rejected* | operator rejected the pair |
+
+   Item details show three separate review dimensions: **attachments** (from the review log: *unresolved*,
+   *reviewed* or *nothing to review*), **extraction** (page boundaries/text — no operator review exists yet, so it
+   shows the processor's *unreviewed*) and **research** (*exported (unverified)* once the item is in a research
+   package). None of them means "verified". The original processor findings (e.g. `needs_review`,
+   `review_status: unreviewed`) are kept, unchanged, in the collapsed **Original processor findings (audit)**
+   sections, together with the item's append-only review history. The **Review queue** count is what remains:
+   unresolved candidates + unresolved appendix declarations + supporting documents without an item.
+5a. **Resolve appendix declarations**: when an item's report declares "Appendix B – …" but the processor found no
+   embedded bookmark or supplied file *naming* that appendix, the declaration is listed as *unresolved*. A common
+   cause is an embedded attachment bookmarked without its "Appendix B" prefix (December 7 agenda, item 7.2:
+   "GovDeals Details and Breakdown Report", pp. 16–17). The workbench shows a **suggestion** when an embedded
+   attachment's title appears in the declaration text; suggestions are never applied automatically. Resolve with:
+   - *Resolve with embedded attachment…* — pick the item's attachment, cite the agenda page, add a note;
+   - *Resolve with supporting document…* — opens the association dialog with the appendix pre-selected; one save
+     records the association and the declaration resolution (if the association is later cleared or rejected,
+     the declaration returns to *unresolved*);
+   - *Dismiss…* — the line is not an appendix of this item, or the appendix was not provided (note required);
+   - *Clear decision* — back to unresolved; history is kept.
 6. **Export research package**: tick items in the tree (optionally include descendants), optionally add specific
    embedded attachments, and choose whether to include operator-confirmed supporting documents. The package
    contains item PDFs/text/metadata, separately selected attachments (only when their item is not already
@@ -104,7 +133,12 @@ workbench refuses to start otherwise (`Refusing to start: Workbench data root �
    `research-index.json` (`supporting_documents[].active_content`), `README.md`, the prompt and the export
    dialog warn about them, naming any active-content keys found (an empty scan is not proof of safety). Copy the prompt from the dialog into your research tool; it instructs the reader to treat
    all municipal content as untrusted evidence and to distinguish proposals, recommendations, adopted decisions
-   and recorded votes. Unconfirmed candidates are listed but not included.
+   and recorded votes. Unconfirmed candidates are listed but not included. Operator-confirmed and manually
+   associated supporting documents are included for every exported item they are associated with — select the
+   item itself, or its parent with *Include descendants* (a confirmed document for 11.8.5 is not included when only
+   11.8 is exported without descendants). `research-index.json` (schema 1.1) records per item `review`
+   (`extraction`, `attachment`, `research`), `appendix_declarations` with their resolution, each supporting
+   document's `attachment_status`, and the unchanged processor findings under `processor_findings_audit`.
 
 ## Limits (defaults for a 16 GB Windows PC)
 

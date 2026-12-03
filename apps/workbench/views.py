@@ -139,7 +139,12 @@ def api_active_job():
 def api_item(meeting_id, run_id, item):
     detail = workspace.item_detail(cfg(), meeting_id, run_id, item)
     state = reviews.current_state(cfg(), meeting_id)
-    detail['reviews'] = [d for d in state.values() if d['item'] == item]
+    detail['reviews'] = [{**d, 'attachment_status': reviews.association_status(d)}
+                         for d in state.values() if d['item'] == item]
+    overview = reviews.overview(cfg(), meeting_id, run_id)
+    detail['review_summary'] = overview['items'].get(item)
+    detail['declarations'] = [d for d in overview['appendix_declarations'] if d['item'] == item]
+    detail['history'] = reviews.item_history(cfg(), meeting_id, item)[-200:]
     return ok(**detail)
 
 

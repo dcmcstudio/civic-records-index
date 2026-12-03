@@ -62,3 +62,13 @@ deliberate changes that must pass CI on Windows and Linux and a local benchmark 
   tooling: no deployment, no publication, no database, and `main` is unchanged until a separate promotion review.
 - A PR retargeted to a new base must have CI evidence for that base before merge; when retargeting does not trigger
   CI, close/reopen (or an equivalent trigger) is used and the tested merge tree is compared with the final result.
+
+## 2026-12-02 — Effective review status and appendix declarations
+- The interface never presents a processor finding as a current status. Effective statuses are derived at read time
+  from the immutable run plus the append-only review log; processor values appear only in labelled audit sections.
+- Attachment review, extraction (boundary) review and research review are distinct dimensions. None is "verified";
+  extraction review stays the processor's `unreviewed` until an operator boundary review exists.
+- Unmatched appendix declarations are resolved by operator decisions (`kind: appendix_declaration`) in the same
+  `reviews.jsonl`; entries without `kind` are associations. A resolution that depends on an association lapses when
+  that association is no longer active. Matching suggestions are deterministic hints computed in the workbench and are
+  never applied automatically; processor matching rules and manifests are unchanged.
