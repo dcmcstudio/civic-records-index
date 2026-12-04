@@ -961,7 +961,10 @@ def list_envelopes(config, meeting_id):
             with _cache_lock:
                 _cache[key] = cached
         out.append(cached)
-    return sorted(out, key=lambda e: e['import_id'])
+    # import_id is research-<second-resolution time>-<random suffix>: imports within the same second must be
+    # ordered by their enforced revision chain, never by the random suffix.
+    return sorted(out, key=lambda e: (e['import_id'][:len('research-YYYYMMDDTHHMMSSZ')], e['revision_number'],
+                                      e['import_id']))
 
 
 def load_envelope(config, meeting_id, import_id):

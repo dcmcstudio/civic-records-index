@@ -8,6 +8,7 @@ import os
 import stat
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from apps.workbench import create_app, research
 from apps.workbench.jobs import JobManager
@@ -339,6 +340,24 @@ class ImportValidationTests(ResearchCase):
                   for p in sorted((self.mdir / 'research' / 'revisions').glob('research-*.json'))]
         self.assertEqual(stored[0]['outcomes'][0]['classification'], 'not_established')  # original kept
         self.assertEqual(stored[1]['outcomes'][0]['classification'], 'adopted_decision')
+
+    def test_revisions_imported_in_the_same_second_keep_revision_order(self):
+        """Regression (CI run 47425007055): import ids have one-second resolution plus a random suffix; two
+        revisions imported in the same second must be ordered by revision number, not by the suffix."""
+        ids = iter(['research-20261203T214620Z-ffffff', 'research-20261203T214620Z-000000'])
+        real_new_id = research.new_id
+        with mock.patch.object(research, 'new_id',
+                               side_effect=lambda prefix: next(ids) if prefix == 'research' else real_new_id(prefix)):
+            first = self.accepted(self.record)
+            second = self.accepted(build_record(self.ctx, self.index, revision=2, supersedes='rr-budget-2026-r1'))
+        self.assertEqual((first['import_id'], second['import_id']),
+                         ('research-20261203T214620Z-ffffff', 'research-20261203T214620Z-000000'))
+        record = self.overview()['records'][0]
+        self.assertEqual([r['revision_number'] for r in record['revisions']], [1, 2])
+        self.assertEqual(record['latest']['revision_number'], 2)
+        self.assertEqual(record['revisions'][0]['freshness'], 'superseded')
+        self.assertNotEqual(record['latest']['freshness'], 'superseded')
+        self.assertEqual([e['revision_number'] for e in research.list_envelopes(self.config, self.meeting)], [1, 2])
 
     # ------------------------------------------------------------ revisions and duplicates
     def test_duplicate_imports_and_revision_rules(self):
