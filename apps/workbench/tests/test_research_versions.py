@@ -9,7 +9,7 @@ from pathlib import Path
 
 from research_support import AGENDA_URL, ResearchCase, build_record
 
-from apps.workbench import identity, versions
+from apps.workbench import identity, research, versions
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -357,6 +357,45 @@ class FreshnessTests(ResearchCase):
         for name in ('research-log.jsonl', 'document-versions.jsonl', 'item-identities.jsonl'):
             self.assertFalse((self.mdir / name).exists(), name)
         self.assertFalse((self.mdir / 'research').exists())
+
+
+class FreshnessTimestampResolutionTests(unittest.TestCase):
+    """Regression (CI run 47210104410): timestamps have one-second resolution, so a release registered in
+    the same second as the research export must not be treated as already reflected in the research."""
+
+    SNAPSHOT = '2026-12-03T21:46:20Z'
+
+    def derive(self, ingested_at):
+        envelope = {'record_id': 'rr-budget-2026', 'revision_number': 1, 'revision_id': 'rr-budget-2026-r1',
+                    'imported_at': '2026-12-03T21:46:25Z',
+                    'resolved': {'items': [], 'used_document_versions': ['dv-agenda'],
+                                 'evidence_snapshot_at': self.SNAPSHOT}}
+        def version(vid, filename, role, at):
+            return {'document_version_id': vid, 'filename': filename, 'research_role': role, 'sha256': vid,
+                    'ingested_at': at, 'supersession_status': 'current', 'superseded_by': [],
+                    'supplemented_by': []}
+        register = {'versions': {
+            'dv-agenda': version('dv-agenda', 'Agenda.pdf', 'original_agenda', '2026-12-03T21:46:00Z'),
+            'dv-late': version('dv-late', 'LateCorrespondence.pdf', 'supporting_attachment', ingested_at)},
+            'last_successful_source_check': None}
+        return research.derive_freshness(envelope, [envelope], register, {'versions': []}, {})
+
+    def test_release_in_the_same_second_as_the_export_is_not_silently_current(self):
+        result = self.derive(self.SNAPSHOT)
+        self.assertEqual(result['status'], 'update_available')
+        self.assertEqual([r['code'] for r in result['reasons']], ['new_release_not_assessed'])
+        self.assertIn('same second', result['reasons'][0]['message'])
+
+    def test_release_after_the_export_is_new(self):
+        result = self.derive('2026-12-03T21:46:21Z')
+        self.assertEqual(result['status'], 'update_available')
+        self.assertEqual([r['code'] for r in result['reasons']], ['new_release_not_assessed'])
+
+    def test_release_before_the_export_is_not_new(self):
+        for ingested_at in ('2026-12-03T21:46:19Z', None):
+            result = self.derive(ingested_at)
+            self.assertEqual(result['status'], 'freshness_unknown', ingested_at)
+            self.assertEqual([r['code'] for r in result['reasons']], ['no_source_check_since_research'])
 
 
 class UiContractTests(unittest.TestCase):

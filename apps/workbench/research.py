@@ -1036,7 +1036,11 @@ def derive_freshness(envelope, envelopes, register, ident, associations):
     for version in sorted(reg_versions.values(), key=lambda v: v['document_version_id']):
         if version['document_version_id'] in used or version['research_role'] in versions.AGENDA_ROLES:
             continue
-        newer = (version.get('ingested_at') or '') > snapshot
+        # Timestamps have one-second resolution, so a version registered in the same second as the
+        # snapshot cannot be ordered against it; treat it as possibly newer rather than silently current.
+        ingested = version.get('ingested_at') or ''
+        newer = ingested > snapshot
+        same_second = bool(ingested) and ingested == snapshot
         associated = [d['item'] for d in associations.values() if d['document']['sha256'] == version['sha256']
                       and d['state'] in reviews.ACTIVE_STATES and d['item'] in covered_numbers]
         if version['research_role'] in versions.OUTCOME_ROLES:
@@ -1051,6 +1055,10 @@ def derive_freshness(envelope, envelopes, register, ident, associations):
             reasons.append({'status': 'update_available', 'code': 'new_release_not_assessed',
                             'message': f'{version["filename"]} was registered after the research package was '
                                        'exported; relevance not assessed'})
+        elif same_second:
+            reasons.append({'status': 'update_available', 'code': 'new_release_not_assessed',
+                            'message': f'{version["filename"]} was registered in the same second as the research '
+                                       'package export, so their order is unknown; relevance not assessed'})
     newest_agenda = ident['versions'][-1]['agenda_sha256'] if ident['versions'] else None
     if newest_agenda and len(ident['versions']) > 1 and envelope['resolved']['items'] and all(newest_agenda not in [v['agenda_sha256'] for v in i['item_versions']]
                              for i in envelope['resolved']['items']) and not any(
