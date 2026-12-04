@@ -977,9 +977,11 @@ def load_envelope(config, meeting_id, import_id):
 
 
 # ---------------------------------------------------------------- freshness
-def derive_freshness(envelope, envelopes, register, ident, associations):
+def derive_freshness(envelope, envelopes, register, ident, associations, package_shas=None):
     """Freshness of one stored revision against the current local state. Pure function.
 
+    package_shas: SHA-256s of the documents the research packages contained (agenda and supporting files),
+    used only to order versions registered in the same second as the snapshot.
     superseded > stale > reconciliation_pending > update_available > current_as_of_last_check >
     freshness_unknown. Returns {status, reasons, last_successful_source_check}."""
     reasons = []
@@ -1036,14 +1038,20 @@ def derive_freshness(envelope, envelopes, register, ident, associations):
     # New material released after the research snapshot.
     snapshot = envelope['resolved'].get('evidence_snapshot_at') or envelope['imported_at']
     covered_numbers = {v['displayed_number'] for i in envelope['resolved']['items'] for v in i['item_versions']}
+    # Timestamps have one-second resolution. A version registered in the same second as the snapshot is
+    # known to predate the export only if the append-only source register places it at or before a document
+    # the research used or the package contained; otherwise its order is unknown and it is never silently
+    # treated as already reflected in the research.
+    position = {v['sha256']: i for i, v in enumerate(reg_versions.values())}
+    known = {reg_versions[vid]['sha256'] for vid in used if vid in reg_versions} | set(package_shas or ())
+    known_before = max((position[s] for s in known if s in position), default=-1)
     for version in sorted(reg_versions.values(), key=lambda v: v['document_version_id']):
         if version['document_version_id'] in used or version['research_role'] in versions.AGENDA_ROLES:
             continue
-        # Timestamps have one-second resolution, so a version registered in the same second as the
-        # snapshot cannot be ordered against it; treat it as possibly newer rather than silently current.
         ingested = version.get('ingested_at') or ''
         newer = ingested > snapshot
-        same_second = bool(ingested) and ingested == snapshot
+        same_second = (bool(ingested) and ingested == snapshot
+                       and position.get(version['sha256'], len(position)) > known_before)
         associated = [d['item'] for d in associations.values() if d['document']['sha256'] == version['sha256']
                       and d['state'] in reviews.ACTIVE_STATES and d['item'] in covered_numbers]
         if version['research_role'] in versions.OUTCOME_ROLES:
@@ -1088,13 +1096,32 @@ def derive_freshness(envelope, envelopes, register, ident, associations):
 
 
 # ---------------------------------------------------------------- views
+def _package_shas(config, meeting_id, export_id):
+    """Agenda and supporting-document SHA-256s recorded in an export index; empty if it cannot be read."""
+    if not isinstance(export_id, str) or not EXPORT_ID.fullmatch(export_id):
+        return set()
+    try:
+        index = read_json(resolve_within(storage.meeting_dir(config, meeting_id), 'exports', export_id,
+                                         'research-index.json'))
+    except (OSError, ValueError, WorkbenchError):
+        return set()
+    docs = [index.get('agenda') or {}] + [d for d in index.get('supporting_documents') or [] if isinstance(d, dict)]
+    return {d['sha256'] for d in docs if isinstance(d.get('sha256'), str)}
+
+
 def _state(config, meeting_id):
-    return {'envelopes': list_envelopes(config, meeting_id), 'register': versions.register(config, meeting_id),
-            'identity': identity.resolve(config, meeting_id), 'associations': reviews.current_state(config, meeting_id)}
+    envelopes = list_envelopes(config, meeting_id)
+    export_ids = {p.get('export_id') for e in envelopes for p in e['resolved'].get('packages') or []}
+    return {'envelopes': envelopes, 'register': versions.register(config, meeting_id),
+            'identity': identity.resolve(config, meeting_id), 'associations': reviews.current_state(config, meeting_id),
+            'package_shas': {x: _package_shas(config, meeting_id, x) for x in export_ids}}
 
 
 def _freshness(env, state):
-    return derive_freshness(env, state['envelopes'], state['register'], state['identity'], state['associations'])
+    shas = set().union(*(state['package_shas'].get(p.get('export_id'), set())
+                         for p in env['resolved'].get('packages') or []))
+    return derive_freshness(env, state['envelopes'], state['register'], state['identity'], state['associations'],
+                            shas)
 
 
 def summarize(config, meeting_id, envelope, state=None):

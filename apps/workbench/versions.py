@@ -165,7 +165,8 @@ def build_register(documents, entries):
         elif version['relationship'] == 'supplements':
             previous['supplemented_by'].append(vid)
     by_doc = {}
-    for version in sorted(versions.values(), key=lambda v: (v['ingested_at'] or '', v['document_version_id'])):
+    # ingested_at has one-second resolution; the stable sort keeps source-register (ingestion) order on ties.
+    for version in sorted(versions.values(), key=lambda v: v['ingested_at'] or ''):
         by_doc.setdefault(version['document_id'], []).append(version)
     logical = [{'document_id': doc_id, 'research_role': group[-1]['research_role'],
                 'current_versions': [v['document_version_id'] for v in group if v['supersession_status'] == 'current'],
@@ -181,7 +182,7 @@ def release_hints(versions):
     """Deterministic hints for versions that may be releases of the same document (shared official URL
     or shared original file name with different content) and are not yet related by the operator."""
     hints = []
-    ordered = sorted(versions, key=lambda v: (v['ingested_at'] or '', v['document_version_id']))
+    ordered = sorted(versions, key=lambda v: v['ingested_at'] or '')  # stable: register order on ties
     for index, newer in enumerate(ordered):
         for older in ordered[:index]:
             if newer['document_id'] == older['document_id']:

@@ -6,6 +6,7 @@ import hashlib
 import re
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from research_support import AGENDA_URL, ResearchCase, build_record
 
@@ -360,12 +361,13 @@ class FreshnessTests(ResearchCase):
 
 
 class FreshnessTimestampResolutionTests(unittest.TestCase):
-    """Regression (CI run 47210104410): timestamps have one-second resolution, so a release registered in
-    the same second as the research export must not be treated as already reflected in the research."""
+    """Regression (CI runs 47210104410, 47426197527): timestamps have one-second resolution. A release
+    registered in the same second as the research export must not be treated as already reflected in the
+    research unless the append-only source register proves it was registered before the export."""
 
     SNAPSHOT = '2026-12-03T21:46:20Z'
 
-    def derive(self, ingested_at):
+    def derive(self, ingested_at, late_first=False, package_shas=None):
         envelope = {'record_id': 'rr-budget-2026', 'revision_number': 1, 'revision_id': 'rr-budget-2026-r1',
                     'imported_at': '2026-12-03T21:46:25Z',
                     'resolved': {'items': [], 'used_document_versions': ['dv-agenda'],
@@ -374,28 +376,68 @@ class FreshnessTimestampResolutionTests(unittest.TestCase):
             return {'document_version_id': vid, 'filename': filename, 'research_role': role, 'sha256': vid,
                     'ingested_at': at, 'supersession_status': 'current', 'superseded_by': [],
                     'supplemented_by': []}
-        register = {'versions': {
-            'dv-agenda': version('dv-agenda', 'Agenda.pdf', 'original_agenda', '2026-12-03T21:46:00Z'),
-            'dv-late': version('dv-late', 'LateCorrespondence.pdf', 'supporting_attachment', ingested_at)},
-            'last_successful_source_check': None}
-        return research.derive_freshness(envelope, [envelope], register, {'versions': []}, {})
+        agenda = ('dv-agenda', version('dv-agenda', 'Agenda.pdf', 'original_agenda', self.SNAPSHOT))
+        late = ('dv-late', version('dv-late', 'LateCorrespondence.pdf', 'supporting_attachment', ingested_at))
+        register = {'versions': dict([late, agenda] if late_first else [agenda, late]),
+                    'last_successful_source_check': None}
+        return research.derive_freshness(envelope, [envelope], register, {'versions': []}, {}, package_shas)
 
-    def test_release_in_the_same_second_as_the_export_is_not_silently_current(self):
+    def codes(self, result):
+        return [r['code'] for r in result['reasons']]
+
+    def test_same_second_release_registered_after_known_documents_is_not_silently_current(self):
         result = self.derive(self.SNAPSHOT)
         self.assertEqual(result['status'], 'update_available')
-        self.assertEqual([r['code'] for r in result['reasons']], ['new_release_not_assessed'])
+        self.assertEqual(self.codes(result), ['new_release_not_assessed'])
         self.assertIn('same second', result['reasons'][0]['message'])
 
+    def test_same_second_version_registered_before_a_known_document_is_not_new(self):
+        for kwargs in ({'late_first': True}, {'package_shas': {'dv-late'}}):
+            result = self.derive(self.SNAPSHOT, **kwargs)
+            self.assertEqual(result['status'], 'freshness_unknown', kwargs)
+            self.assertEqual(self.codes(result), ['no_source_check_since_research'])
+
     def test_release_after_the_export_is_new(self):
-        result = self.derive('2026-12-03T21:46:21Z')
-        self.assertEqual(result['status'], 'update_available')
-        self.assertEqual([r['code'] for r in result['reasons']], ['new_release_not_assessed'])
+        for kwargs in ({}, {'late_first': True}, {'package_shas': {'dv-late'}}):
+            result = self.derive('2026-12-03T21:46:21Z', **kwargs)
+            self.assertEqual(result['status'], 'update_available', kwargs)
+            self.assertEqual(self.codes(result), ['new_release_not_assessed'])
 
     def test_release_before_the_export_is_not_new(self):
         for ingested_at in ('2026-12-03T21:46:19Z', None):
             result = self.derive(ingested_at)
             self.assertEqual(result['status'], 'freshness_unknown', ingested_at)
-            self.assertEqual([r['code'] for r in result['reasons']], ['no_source_check_since_research'])
+            self.assertEqual(self.codes(result), ['no_source_check_since_research'])
+
+
+class SameSecondOrderingTests(unittest.TestCase):
+    """Regression (CI run 47426197527): ids and timestamps have one-second resolution. Agenda versions and
+    document versions created in the same second follow the append-only source register, never a random id
+    suffix or a content hash."""
+
+    V1, V2 = 'f' * 64, '0' * 64  # the later-registered agenda has the lexically smaller hash
+
+    def test_same_second_agenda_runs_follow_source_register_order(self):
+        runs = [{'run_id': 'run-20261204T211205Z-000000'}, {'run_id': 'run-20261204T211205Z-ffffff'}]
+        sources = {'run-20261204T211205Z-ffffff': {'sha256': self.V1, 'filename': 'Agenda.pdf', 'pages': 9},
+                   'run-20261204T211205Z-000000': {'sha256': self.V2, 'filename': 'ConsolidatedAgenda.pdf', 'pages': 9}}
+        with mock.patch.object(identity.storage, 'list_runs', return_value=runs),                 mock.patch.object(identity.storage, 'load_sources',
+                                  return_value=[{'sha256': self.V1}, {'sha256': self.V2}]),                 mock.patch.object(identity.workspace, 'load_manifest',
+                                  side_effect=lambda config, meeting, run_id: {'source': sources[run_id]}):
+            result = identity.agenda_versions(None, 'meeting')
+        self.assertEqual([v['filename'] for v in result], ['Agenda.pdf', 'ConsolidatedAgenda.pdf'])
+        self.assertEqual([v['run_ids'] for v in result],
+                         [['run-20261204T211205Z-ffffff'], ['run-20261204T211205Z-000000']])
+
+    def test_same_second_document_versions_follow_source_register_order(self):
+        at = '2026-12-04T21:12:05Z'
+        documents = [{'sha256': self.V1, 'filename': 'Report.pdf', 'role': 'supporting', 'added_at': at},
+                     {'sha256': self.V2, 'filename': 'Report.pdf', 'role': 'supporting', 'added_at': at}]
+        register = versions.build_register(documents, [])
+        hints = register['release_hints']
+        self.assertEqual(len(hints), 1)
+        self.assertEqual(hints[0]['document_version_id'], versions.version_id(self.V2))  # registered second
+        self.assertEqual(hints[0]['possible_version_of'], versions.version_id(self.V1))
 
 
 class UiContractTests(unittest.TestCase):

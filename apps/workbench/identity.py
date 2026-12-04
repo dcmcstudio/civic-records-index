@@ -105,8 +105,8 @@ def _run_fingerprints(config, meeting_id, run_id, manifest):
 def agenda_versions(config, meeting_id):
     """Distinct processed agenda versions, oldest first: [{agenda_sha256, filename, pages, run_ids,
     latest_run_id}]. A run whose manifest cannot be read is skipped."""
-    versions = {}
-    for run in sorted(storage.list_runs(config, meeting_id), key=lambda r: r['run_id']):
+    runs = []
+    for run in storage.list_runs(config, meeting_id):
         try:
             source = workspace.load_manifest(config, meeting_id, run['run_id']).get('source') or {}
         except (OSError, ValueError, WorkbenchError):
@@ -114,9 +114,17 @@ def agenda_versions(config, meeting_id):
         sha = source.get('sha256')
         if not isinstance(sha, str) or not re.fullmatch(r'[0-9a-f]{64}', sha):
             continue
+        runs.append((run['run_id'], sha, source))
+    # Run ids are run-<second-resolution time>-<random suffix>. Runs started in the same second are ordered
+    # by the position of their agenda in the append-only source register (ingestion order), never by the
+    # random suffix.
+    position = {d.get('sha256'): i for i, d in enumerate(storage.load_sources(config, meeting_id))}
+    runs.sort(key=lambda r: (r[0][:len('run-YYYYMMDDTHHMMSSZ')], position.get(r[1], len(position)), r[0]))
+    versions = {}
+    for run_id, sha, source in runs:
         entry = versions.setdefault(sha, {'agenda_sha256': sha, 'filename': source.get('filename'),
                                           'pages': source.get('pages'), 'run_ids': []})
-        entry['run_ids'].append(run['run_id'])
+        entry['run_ids'].append(run_id)
     out = list(versions.values())
     for entry in out:
         entry['latest_run_id'] = entry['run_ids'][-1]
