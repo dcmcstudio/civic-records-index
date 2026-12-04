@@ -336,8 +336,11 @@ class ImportValidationTests(ResearchCase):
         self.assertEqual(revision['revision_number'], 2)
         first = self.overview()['records'][0]['revisions'][0]
         self.assertEqual(first['freshness'], 'superseded')
-        stored = [json.loads(p.read_text(encoding='utf-8'))['record']
-                  for p in sorted((self.mdir / 'research' / 'revisions').glob('research-*.json'))]
+        # File names are import ids (second-resolution time + random suffix): order by revision number.
+        envelopes = [json.loads(p.read_text(encoding='utf-8'))
+                     for p in (self.mdir / 'research' / 'revisions').glob('research-*.json')]
+        stored = [e['record'] for e in sorted(envelopes, key=lambda e: e['revision_number'])]
+        self.assertEqual([e['revision_number'] for e in sorted(envelopes, key=lambda e: e['revision_number'])], [1, 2])
         self.assertEqual(stored[0]['outcomes'][0]['classification'], 'not_established')  # original kept
         self.assertEqual(stored[1]['outcomes'][0]['classification'], 'adopted_decision')
 
