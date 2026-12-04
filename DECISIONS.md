@@ -78,3 +78,28 @@ deliberate changes that must pass CI on Windows and Linux and a local benchmark 
   `dev` with a merge commit (`c223aa0`) pinned to the reviewed head `f08656d`, matching the PR #7/#8 convention. Effective
   review statuses and appendix-declaration resolution are now part of the controlled local Workbench on `dev`; still
   unverified research tooling, no deployment, `main` unchanged until a separate promotion review.
+
+## 2026-12-03 — Version-aware research standard v1
+- Research is exchanged as a provider-neutral data contract (`civic-records-index/research-record` 1.0); package
+  schema 1.1 stays the export format. The Workbench integrates no AI provider: records are produced elsewhere and
+  imported as untrusted content.
+- Identity: document versions are exact files (`dv-` + SHA-256 prefix); logical documents group versions only by
+  explicit operator declaration (never inferred from names or URLs). Stable item keys (`aik-`) are seeded from the
+  baseline agenda and carried across agenda versions by a deterministic, pure mapping that refuses to guess:
+  anything uncertain is `ambiguous` and blocks research until an operator records an identity decision.
+- Lifecycle stages are implemented only where a real control exists: not started, exported and analyzed —
+  unverified. Evidence review, approval for downstream use and release are not implemented and fail closed.
+  Records cannot claim verification or approval status.
+- Freshness is a separate dimension derived at read time and never stored. Without a manual source check after the
+  research, it is `freshness_unknown`; a successful import never implies currency.
+- Financial amounts are exact decimal strings; derived values are recomputed; recommendations are never treated as
+  decisions without official outcome evidence.
+- Incremental comparison is a data-contract foundation only: no crawler and no comparison engine in v1.
+
+## 2026-12-04 — Ordering of same-second events
+- Workbench timestamps keep one-second resolution and ids keep their format (stored data and live workspaces stay
+  compatible). Time is never the only ordering key: ties are broken by causal records — the enforced revision
+  chain for research revisions and the append-only source register for document versions and agenda runs — never
+  by random id suffixes or content hashes.
+- When causal order cannot be established, freshness errs towards caution: a same-second release that is not
+  proven to predate the export is reported as `new_release_not_assessed`, never as already reflected.

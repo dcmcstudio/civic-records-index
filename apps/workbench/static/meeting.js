@@ -90,7 +90,9 @@
     const data = await api(`/api/meetings/${enc(MEETING)}${query}`);
     state.data = data;
     state.runId = data.run_id;
+    await loadResearch();
     renderRuns();
+    renderProcessAgenda();
     renderDocuments();
     renderTree();
     renderRunIssues();
@@ -353,7 +355,16 @@
       chip(`boundaries: ${human(detail.metadata.status)}`, 'needs_review'),
       statusChip('attachments: ', sum.attachment_review || 'not_applicable'),
       chip(`extraction: ${human(sum.extraction_review || detail.metadata.review_status)}`, 'unreviewed'),
-      statusChip('research: ', sum.research_review || 'not_exported'));
+      researchChips(detail.metadata.item, sum));
+  }
+
+  function researchChips(item, sum) {
+    // Research progress and freshness are separate from every review dimension above.
+    const rp = state.research && state.research.items ? state.research.items[item] : null;
+    if (!rp) return statusChip('research: ', sum.research_review || 'not_exported');
+    const chips = [chip(`research: ${PROGRESS_LABEL[rp.research_progress] || human(rp.research_progress)}`, rp.research_progress)];
+    if (rp.freshness) chips.push(freshChip(rp.freshness));
+    return chips;
   }
 
   function declarationRow(d, agendaFile, { inQueue = false } = {}) {
@@ -598,7 +609,8 @@
           el('dt', { text: 'Pages' }), el('dd', { text: doc.pages ?? '?' }),
           el('dt', { text: 'Size' }), el('dd', { text: bytes(doc.bytes) }),
           el('dt', { text: 'Added' }), el('dd', { text: doc.added_at }),
-          el('dt', { text: 'SHA-256' }), el('dd', { class: 'mono small sha', text: doc.sha256 }))));
+          el('dt', { text: 'SHA-256' }), el('dd', { class: 'mono small sha', text: doc.sha256 })),
+        versionSection(doc)));
     }
     if (!state.data.documents.length) list.append(el('li', { class: 'empty', text: 'No documents yet.' }));
     const l = state.data.limits;
@@ -653,7 +665,8 @@
   async function startProcessing() {
     try {
       $('start-processing').disabled = true;
-      const { job } = await api(`/api/meetings/${enc(MEETING)}/process`, { method: 'POST' });
+      const agenda = $('process-agenda').value;
+      const { job } = await api(`/api/meetings/${enc(MEETING)}/process`, agenda ? { json: { agenda } } : { method: 'POST' });
       clearFlash();
       watchJob(job.job_id);
     } catch (err) {
@@ -1012,7 +1025,285 @@
     try { await navigator.clipboard.writeText(area.value); flash('Prompt copied.', true); } catch (_) { area.select(); flash('Select-all done; press Ctrl+C to copy.', true); }
   }
 
+  // ------------------------------------------------------------ research (untrusted imported content: text only)
+  const FRESHNESS_LABEL = {
+    freshness_unknown: 'freshness unknown', current_as_of_last_check: 'current as of last manual check',
+    update_available: 'update available', reconciliation_pending: 'reconciliation pending', stale: 'stale', superseded: 'superseded',
+  };
+  const PROGRESS_LABEL = {
+    not_started: 'not started', exported: 'exported', analyzed_unverified: 'analyzed — unverified',
+    partially_analyzed_unverified: 'partially analyzed — unverified',
+  };
+  const freshChip = (s) => chip(`freshness: ${FRESHNESS_LABEL[s] || human(s)}`, `fresh-${s}`);
+
+  async function loadResearch() {
+    try {
+      const q = state.runId ? `?run=${enc(state.runId)}` : '';
+      const [r, v] = await Promise.all([api(`/api/meetings/${enc(MEETING)}/research${q}`),
+        api(`/api/meetings/${enc(MEETING)}/document-versions`)]);
+      state.research = r.research;
+      state.versions = v;
+    } catch (err) {
+      state.research = null;
+      state.versions = null;
+      report(err);
+    }
+    $('research-count').textContent = state.research ? state.research.records.length : 0;
+    if ($('research-dialog').open) renderResearch();
+  }
+
+  function renderProcessAgenda() {
+    const agendas = state.data.documents.filter((d) => d.role === 'primary_agenda' || d.role === 'consolidated_agenda');
+    const select = $('process-agenda');
+    const previous = select.value;
+    select.replaceChildren(...agendas.map((d) => el('option', { value: d.role === 'primary_agenda' ? '' : d.filename,
+      selected: (d.role === 'primary_agenda' ? '' : d.filename) === previous, text: `${d.filename} (${human(d.role)})` })));
+    $('process-agenda-label').hidden = agendas.length < 2;
+  }
+
+  function versionFor(doc) {
+    if (!state.versions) return null;
+    for (const logical of state.versions.documents) {
+      const found = logical.versions.find((v) => v.sha256 === doc.sha256);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function versionSection(doc) {
+    const v = versionFor(doc);
+    if (!v) return null;
+    const all = state.versions.documents.flatMap((d) => d.versions).filter((x) => x.document_version_id !== v.document_version_id);
+    const id = `ver-${v.document_version_id}`;
+    const role = el('select', { id: `${id}-role` }, state.versions.roles.map((r) => el('option', { value: r, selected: r === v.research_role, text: human(r) })));
+    const pub = el('input', { id: `${id}-pub`, type: 'date', value: v.publication_date || '' });
+    const prev = el('select', { id: `${id}-prev` }, el('option', { value: '', text: '— not a new version of another document —' }),
+      all.map((x) => el('option', { value: x.document_version_id, selected: x.document_version_id === v.version_of, text: `${x.filename} (${x.document_version_id})` })));
+    const rel = el('select', { id: `${id}-rel` }, ['supersedes', 'supplements'].map((r) => el('option', { value: r, selected: r === v.relationship, text: r })));
+    const note = el('input', { id: `${id}-note`, maxlength: 2000, placeholder: 'Evidence for the version relationship (required)' });
+    const post = async (payload, message) => {
+      try {
+        await api(`/api/meetings/${enc(MEETING)}/document-versions`, { json: { document_version_id: v.document_version_id, ...payload } });
+        flash(message, true);
+        await load(state.runId);
+      } catch (err) { report(err); }
+    };
+    const hints = (state.versions.release_hints || []).filter((h) => h.document_version_id === v.document_version_id);
+    return el('details', { class: 'audit version-box' },
+      el('summary', {}, `Document version ${v.document_version_id} · ${human(v.research_role)} · ${human(v.supersession_status)}`),
+      el('dl', { class: 'kv' },
+        el('dt', { text: 'Logical document' }), el('dd', { class: 'mono small', text: v.document_id }),
+        el('dt', { text: 'Version of' }), el('dd', { text: v.version_of ? `${v.version_of} (${v.relationship})` : 'none declared' }),
+        el('dt', { text: 'Superseded by' }), el('dd', { text: v.superseded_by.join(', ') || '—' }),
+        el('dt', { text: 'Supplemented by' }), el('dd', { text: v.supplemented_by.join(', ') || '—' }),
+        el('dt', { text: 'Publication date' }), el('dd', { text: v.publication_date || 'unknown' }),
+        el('dt', { text: 'Source verification' }), el('dd', { text: human(v.source_verification_status) })),
+      hints.length ? el('p', { class: 'notice warn small', text: hints.map((h) => `Possible new release of ${h.possible_version_of}: ${h.reasons.map(human).join(', ')}. Declare the relationship below if it is one; nothing is assumed.`).join(' ') } ) : null,
+      el('div', { class: 'doc-fields' },
+        el('label', { for: `${id}-role` }, 'Research role', role),
+        el('label', { for: `${id}-pub` }, 'Publication date (blank = unknown)', pub)),
+      el('div', { class: 'row-actions' }, el('button', { type: 'button', class: 'btn small', text: 'Save research metadata',
+        onclick: () => post({ action: 'set_metadata', values: { research_role: role.value, publication_date: pub.value || null } }, 'Version metadata recorded.') })),
+      el('div', { class: 'doc-fields' },
+        el('label', { for: `${id}-prev` }, 'New version of', prev),
+        el('label', { for: `${id}-rel` }, 'Relationship', rel)),
+      el('label', { for: `${id}-note` }, 'Note', note),
+      el('div', { class: 'row-actions' },
+        el('button', { type: 'button', class: 'btn small', text: 'Declare version relationship',
+          onclick: () => (prev.value ? post({ action: 'declare_version', version_of: prev.value, relationship: rel.value, note: note.value }, 'Version relationship recorded.') : flash('Choose the earlier version first.')) }),
+        v.version_of ? el('button', { type: 'button', class: 'btn small', text: 'Clear relationship', onclick: () => post({ action: 'clear_version', note: note.value }, 'Version relationship cleared.') }) : null));
+  }
+
+  function renderResearch() {
+    const r = state.research;
+    if (!r) return;
+    $('research-dimensions').replaceChildren(...Object.entries(r.dimensions).flatMap(([k, v]) => [el('dt', { text: human(k) }), el('dd', { text: v })]));
+    const last = r.last_successful_source_check;
+    $('source-check-last').textContent = last ? `Last successful manual check: ${last.checked_at} — ${human(last.result)}` : 'No manual source check recorded.';
+    const inv = $('research-inventory');
+    inv.replaceChildren();
+    if (!r.records.length) inv.append(el('p', { class: 'empty', text: 'No research imported yet.' }));
+    inv.append(el('ul', { class: 'list' }, r.records.map((rec) => {
+      const l = rec.latest;
+      return el('li', {},
+        el('div', { class: 'row' }, el('strong', { text: `${rec.record_id} · revision ${l.revision_number} (${l.revision_id})` }),
+          el('div', { class: 'chips' }, chip('analyzed — unverified', 'analyzed_unverified'), chip('not approved', 'unreviewed'), freshChip(l.freshness))),
+        el('p', { class: 'small', text: `Items: ${l.items.map((i) => `${i.displayed_number} (${i.coverage})`).join(', ') || 'none'} · ${l.counts.claims} claims · ${l.counts.financial_facts} financial facts · ${l.counts.evidence} evidence · ${l.warnings} warnings · ${l.flags} analysis flags · imported ${l.imported_at}` }),
+        el('div', { class: 'row-actions' },
+          el('button', { type: 'button', class: 'btn small', text: 'Open latest revision', onclick: () => openRevision(l.import_id).catch(report) }),
+          rec.revisions.length > 1 ? el('span', { class: 'muted small', text: `${rec.revisions.length} revisions` }) : null));
+    })));
+    renderIdentities();
+  }
+
+  function renderIdentities() {
+    const box = $('research-identities');
+    box.replaceChildren();
+    const versions = state.research.agenda_versions || [];
+    if (!versions.length) { box.append(el('p', { class: 'empty', text: 'No processed agenda version yet.' })); return; }
+    versions.forEach((v, index) => {
+      const counts = Object.entries(v.mapping_counts).map(([k, n]) => `${n} ${human(k)}`).join(' · ');
+      box.append(el('h4', { text: `${v.baseline ? 'Baseline' : `Version ${index + 1}`}: ${v.filename} (${v.document_version_id}) — ${counts}` }));
+      if (v.baseline) {
+        box.append(el('p', { class: 'muted small', text: 'Stable item identities (aik-…) are seeded from this agenda version and kept across later versions; displayed numbers, pages, file names and runs are not identities.' }));
+        return;
+      }
+      const previous = versions[index - 1];
+      const prevNumber = Object.fromEntries(previous.items.filter((i) => i.item_key).map((i) => [i.item_key, i.number]));
+      const rows = v.items.filter((i) => i.mapping_status !== 'unchanged');
+      const table = el('table', { class: 'data-table' }, el('thead', {}, el('tr', {}, ['Item', 'Mapping', 'Previous', 'Basis', 'Decision'].map((h) => el('th', { scope: 'col', text: h })))));
+      const tbody = el('tbody');
+      for (const item of rows) {
+        let action = null;
+        if (['ambiguous', 'added', 'operator_matched', 'operator_new_item'].includes(item.mapping_status)) {
+          const pick = el('select', { 'aria-label': `Identity for item ${item.number}` }, el('option', { value: '', text: 'New item (no earlier identity)' }),
+            [...new Set([...(item.candidates || []), ...previous.items.filter((p) => p.item_key).map((p) => p.item_key)])].map((key) => el('option', { value: key, text: `${prevNumber[key] || '?'} (${key})` })));
+          const note = el('input', { maxlength: 2000, placeholder: 'Evidence (required)', 'aria-label': `Evidence for item ${item.number}` });
+          const save = el('button', { type: 'button', class: 'btn small', text: 'Save', onclick: async () => {
+            try {
+              await api(`/api/meetings/${enc(MEETING)}/identities`, { json: { action: pick.value ? 'match' : 'new_item', item_key: pick.value || null, agenda_sha256: v.agenda_sha256, displayed_number: item.number, note: note.value } });
+              flash('Identity decision recorded.', true);
+              await load(state.runId);
+            } catch (err) { report(err); }
+          } });
+          action = el('div', { class: 'row-actions' }, pick, note, save);
+        }
+        tbody.append(el('tr', {}, el('td', { text: `${item.number} ${item.title || ''}` }), el('td', {}, chip(human(item.mapping_status), item.mapping_status)),
+          el('td', { text: item.previous_number || (item.candidates || []).map((k) => prevNumber[k] || k).join(', ') || '—' }),
+          el('td', { class: 'small', text: human(item.basis) }), el('td', {}, action)));
+      }
+      for (const removed of v.removed) {
+        tbody.append(el('tr', {}, el('td', { text: `${removed.number} ${removed.title || ''}` }), el('td', {}, chip(`previous item ${human(removed.status)}`, removed.status)), el('td', { text: removed.number }), el('td', { class: 'small', text: 'not found in this version' }), el('td')));
+      }
+      table.append(tbody);
+      box.append(rows.length || v.removed.length ? el('div', { class: 'table-wrap' }, table) : el('p', { class: 'muted small', text: 'All items unchanged.' }));
+    });
+  }
+
+  function evidenceLabel(record, id) {
+    const ev = (record.evidence || []).find((e) => e.evidence_id === id);
+    if (!ev) return id;
+    if (ev.evidence_type === 'external_unregistered') return `${id}: unregistered external source`;
+    const doc = (record.source_documents || []).flatMap((d) => d.versions).find((v) => v.document_version_id === ev.document_version_id);
+    return `${id}: ${(doc && doc.filename) || ev.document_version_id} ${pages(ev.start_page, ev.end_page)}`;
+  }
+
+  function cites(record, ids) {
+    return (ids || []).length ? el('p', { class: 'muted small', text: `Evidence — ${ids.map((i) => evidenceLabel(record, i)).join('; ')}` }) : null;
+  }
+
+  async function openRevision(importId) {
+    const data = await api(`/api/meetings/${enc(MEETING)}/research/revisions/${enc(importId)}`);
+    const rec = data.record;
+    const s = data.summary;
+    const box = $('research-detail');
+    const items = Object.fromEntries(data.resolved.items.map((i) => [i.item_key, i.displayed_number]));
+    const itemsText = (keys) => (keys || []).map((k) => items[k] || k).join(', ');
+    const section = (title, nodes) => [el('h4', { text: title }), ...(nodes && (Array.isArray(nodes) ? nodes.length : true) ? [nodes].flat() : [el('p', { class: 'empty', text: 'None recorded.' })])];
+    const list = (entries, fn) => (entries && entries.length ? el('ul', { class: 'list' }, entries.map(fn)) : null);
+    const output = el('textarea', { rows: 16, readonly: true, 'aria-label': 'Draft output (Markdown)' });
+    const outputNote = el('p', { class: 'notice warn small', hidden: true });
+    const showOutput = async (kind) => {
+      try {
+        const { output: o } = await api(`/api/meetings/${enc(MEETING)}/research/revisions/${enc(importId)}/outputs/${kind}`);
+        output.value = o.markdown;
+        outputNote.textContent = `Draft only — not approved, not saved and not sent anywhere. Freshness: ${FRESHNESS_LABEL[o.freshness] || o.freshness}.`;
+        outputNote.hidden = false;
+      } catch (err) { report(err); }
+    };
+    const facts = rec.financial_facts || [];
+    const factTable = facts.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'data-table' },
+      el('thead', {}, el('tr', {}, ['Fact', 'Amount', 'FY / period', 'Measure', 'Fund / reserve', 'Basis', 'Status', 'Evidence'].map((h) => el('th', { scope: 'col', text: h })))),
+      el('tbody', {}, facts.map((f) => el('tr', {},
+        el('td', { text: `${f.fact_id}: ${f.label}` }), el('td', { class: 'mono', text: `${f.amount} ${f.currency} (${human(f.unit)})` }),
+        el('td', { text: [f.fiscal_year, f.reporting_period].filter(Boolean).join(' / ') || 'not stated' }),
+        el('td', { text: `${human(f.measure)}; ${human(f.recurrence)}; ${human(f.sign_convention)}` }),
+        el('td', { text: f.fund_or_reserve || '—' }),
+        el('td', { text: `${human(f.derivation)}${f.calculation ? ` — ${human(f.calculation.method)}: ${f.calculation.operands.map((o) => `${o.coefficient === '-1' ? '−' : ''}${o.fact_id}`).join(' + ')}` : ''}` }),
+        el('td', { text: [f.approval_status, f.transfer_state, f.funding_state].filter((x) => x && x !== 'not_applicable').map(human).join('; ') }),
+        el('td', { class: 'small', text: (f.evidence_ids || []).map((i) => evidenceLabel(rec, i)).join('; ') || '—' })))))) : null;
+    box.replaceChildren(
+      el('h3', { text: `${s.record_id} — revision ${s.revision_number} (${s.revision_id})` }),
+      el('div', { class: 'chips' }, chip('lifecycle: analyzed — unverified', 'analyzed_unverified'), chip('evidence: not verified', 'unreviewed'),
+        chip('downstream use: not approved', 'unreviewed'), freshChip(s.freshness)),
+      el('p', { class: 'muted small', text: `Imported ${s.imported_at}${data.operator ? ` by ${data.operator}` : ''} from ${data.source_file.name_untrusted || 'file'} (SHA-256 ${data.source_file.sha256.slice(0, 16)}…). Producer: ${human(s.producer.kind)}${s.producer.provider ? `, ${s.producer.provider}` : ''}${s.producer.model ? ` ${s.producer.model}` : ''}. Content below is untrusted research text.` }),
+      ...section('Research freshness', el('ul', { class: 'plain small' }, s.freshness_reasons.map((r) => el('li', { text: `${FRESHNESS_LABEL[r.status] || human(r.status)} — ${r.message}` })))),
+      ...section('Source versions used', el('div', { class: 'table-wrap' }, el('table', { class: 'data-table' },
+        el('thead', {}, el('tr', {}, ['File', 'Role', 'Version', 'SHA-256', 'Pages', 'Status', 'Official URL'].map((h) => el('th', { scope: 'col', text: h })))),
+        el('tbody', {}, data.source_versions.map((v) => el('tr', {}, el('td', { text: v.filename || '?' }), el('td', { text: human(v.research_role) }),
+          el('td', { class: 'mono small', text: v.document_version_id }), el('td', { class: 'mono small', text: v.sha256 ? `${v.sha256.slice(0, 12)}…` : '' }),
+          el('td', { text: v.pages ?? '?' }), el('td', {}, chip(human(v.supersession_status), v.supersession_status === 'current' ? 'confirmed' : 'rejected')),
+          el('td', { class: 'small', text: v.source_url || 'unknown (provenance warning)' }))))))),
+      ...section('Item coverage', list(data.resolved.items, (i) => el('li', {}, el('div', { class: 'row' }, el('strong', { text: `Item ${i.displayed_number}` }), chip(i.coverage === 'full' ? 'analyzed (full)' : i.coverage === 'partial' ? 'partially analyzed' : 'referenced only', i.coverage)),
+        el('p', { class: 'muted small', text: `${i.item_key} · versions: ${i.item_versions.map((v) => `${v.item_version_id} (${human(v.mapping_status)}, ${v.run_id})`).join(', ')}` })))),
+      ...section('Executive summaries', list(rec.summaries, (x) => el('li', {}, el('p', { text: x.text }), x.item_keys && x.item_keys.length ? el('p', { class: 'muted small', text: `Items ${itemsText(x.item_keys)}` }) : null))),
+      ...section('Source-cited claims', list(rec.claims, (c) => el('li', {},
+        el('div', { class: 'row' }, el('span', { text: c.statement }), el('div', { class: 'chips' }, chip(human(c.classification), c.basis === 'interpretation' ? 'dismissed' : 'none'), chip(human(c.basis), 'processor'))),
+        c.uncertainty ? el('p', { class: 'small', text: `Uncertainty: ${c.uncertainty}` }) : null, cites(rec, c.evidence_ids)))),
+      ...section('Financial facts', factTable),
+      ...section('Recommendations and outcome classifications', list([...(rec.recommendations || []).map((r) => ({ kind: 'rec', r })), ...(rec.outcomes || []).map((r) => ({ kind: 'out', r }))], ({ kind, r }) => el('li', {},
+        el('div', { class: 'row' }, el('span', { text: kind === 'rec' ? r.text : r.description }), chip(kind === 'rec' ? `${human(r.classification)} (${human(r.source_body)})` : human(r.classification), kind === 'rec' ? 'none' : (r.classification === 'not_established' ? 'unresolved' : 'confirmed'))),
+        kind === 'rec' && !(rec.outcomes || []).some((o) => o.recommendation_id === r.recommendation_id) ? el('p', { class: 'small', text: 'Outcome: adoption not established by these sources.' }) : null,
+        el('p', { class: 'muted small', text: `Items ${itemsText(r.item_keys)}` }), cites(rec, r.evidence_ids)))),
+      ...section('Cross-item and document relationships', list([...(rec.relationships || []), ...(rec.financial_relationships || []).map((r) => ({ ...r, from: { kind: 'financial_fact', id: r.from_fact_id }, to: { kind: 'financial_fact', id: r.to_fact_id } }))], (r) => el('li', {},
+        el('p', { text: `${r.from.kind} ${r.from.kind === 'item' ? items[r.from.id] || r.from.id : r.from.id} — ${human(r.type)} → ${r.to.kind} ${r.to.kind === 'item' ? items[r.to.id] || r.to.id : r.to.id}` }), r.note ? el('p', { class: 'small', text: r.note }) : null, cites(rec, r.evidence_ids)))),
+      ...section('Open questions', list(rec.questions, (q) => el('li', {}, el('p', { text: q.text }), q.rationale ? el('p', { class: 'small', text: q.rationale }) : null, cites(rec, q.evidence_ids)))),
+      ...section('Contradictory evidence and reconciliation warnings', list([...data.validation.flags.map((f) => ({ t: `${human(f.code)}: ${f.message}`, ids: f.ids })), ...(rec.issues || []).map((i) => ({ t: `${human(i.type)}: ${i.description}`, ids: i.related_ids || [] }))], (x) => el('li', {}, el('p', { text: x.t }), x.ids.length ? el('p', { class: 'muted small', text: `Related: ${x.ids.join(', ')}` }) : null))),
+      ...section('Provenance and import warnings', list(data.validation.warnings, (w) => el('li', {}, el('p', { class: 'small', text: `${human(w.code)} at ${w.path}: ${w.message}` })))),
+      ...section('Revisions', list(data.history, (h) => el('li', {}, el('div', { class: 'row' },
+        el('span', { text: `Revision ${h.revision_number} (${h.revision_id}) · imported ${h.imported_at}${h.supersedes_revision_id ? ` · supersedes ${h.supersedes_revision_id}` : ''}` }), freshChip(h.freshness)),
+        h.import_id !== importId ? el('button', { type: 'button', class: 'btn small', text: 'Open', onclick: () => openRevision(h.import_id).catch(report) }) : el('span', { class: 'muted small', text: 'shown' })))),
+      el('h4', { text: 'Draft outputs (separate types; never published or sent)' }),
+      el('div', { class: 'row-actions' },
+        el('button', { type: 'button', class: 'btn small', text: 'Council Office briefing draft', onclick: () => showOutput('council_office_briefing') }),
+        el('button', { type: 'button', class: 'btn small', text: 'VoterHub editorial draft', onclick: () => showOutput('voterhub_editorial_draft') }),
+        el('button', { type: 'button', class: 'btn small', text: 'Copy draft', onclick: async () => { try { await navigator.clipboard.writeText(output.value); flash('Draft copied.', true); } catch (_) { output.select(); } } })),
+      outputNote, output);
+    box.hidden = false;
+    box.scrollIntoView({ block: 'start' });
+  }
+
+  async function importResearch(event) {
+    event.preventDefault();
+    const file = $('research-file').files[0];
+    const result = $('research-import-result');
+    result.replaceChildren();
+    if (!file) { flash('Choose a research record JSON file.'); return; }
+    const form = new FormData();
+    form.append('file', file, file.name);
+    form.append('acknowledge_no_private_information', $('research-ack').checked ? 'yes' : 'no');
+    form.append('operator', $('research-operator').value);
+    const button = $('research-import-submit');
+    button.disabled = true;
+    try {
+      const { revision } = await api(`/api/meetings/${enc(MEETING)}/research/imports`, { method: 'POST', body: form });
+      result.append(el('p', { class: 'notice success', text: `Imported ${revision.record_id} revision ${revision.revision_number} as analyzed — unverified (${revision.warnings} warning(s), ${revision.flags} analysis flag(s)). Freshness: ${FRESHNESS_LABEL[revision.freshness]}.` }));
+      $('research-file').value = '';
+      $('research-ack').checked = false;
+      await load(state.runId);
+      await openRevision(revision.import_id);
+    } catch (err) {
+      result.append(el('p', { class: 'notice error', text: `${err.message}${err.code ? ` [${err.code}]` : ''}` }));
+      const details = err.details || {};
+      if (details.errors) result.append(el('ul', { class: 'plain small' }, details.errors.map((e) => el('li', { text: `${e.code} ${e.path}: ${e.message}` }))));
+      if (details.warnings && details.warnings.length) result.append(el('p', { class: 'muted small', text: `${details.warnings.length} warning(s) also reported.` }));
+    } finally { button.disabled = false; }
+  }
+
+  async function recordSourceCheck(event) {
+    event.preventDefault();
+    try {
+      await api(`/api/meetings/${enc(MEETING)}/document-versions`, { json: { action: 'source_check', result: $('source-check-result').value, note: $('source-check-note').value, official_source: $('source-check-url').value.trim() || null } });
+      $('source-check-note').value = '';
+      flash('Manual source check recorded.', true);
+      await load(state.runId);
+    } catch (err) { report(err); }
+  }
+
   // ------------------------------------------------------------ wiring
+  $('open-research').addEventListener('click', () => { renderResearch(); $('research-dialog').showModal(); });
+  $('research-import-form').addEventListener('submit', importResearch);
+  $('source-check-form').addEventListener('submit', recordSourceCheck);
   $('tree-search').addEventListener('input', filterTree);
   $('expand-all').addEventListener('click', () => document.querySelectorAll('#agenda-tree li[aria-expanded]').forEach((li) => setExpanded(li, true)));
   $('collapse-all').addEventListener('click', () => document.querySelectorAll('#agenda-tree li.tree-item[aria-expanded]').forEach((li) => setExpanded(li, false)));

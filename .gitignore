@@ -204,6 +204,12 @@ sources.json
 reviews.jsonl
 research-index.json
 RESEARCH_PROMPT.md
+research-context.json
+research-log.jsonl
+document-versions.jsonl
+item-identities.jsonl
+**/Meetings/*/research/
+research-20[0-9][0-9]*T*Z-*.json
 run-*/
 job-*.json
 export-*/

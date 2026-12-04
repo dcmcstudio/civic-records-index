@@ -156,12 +156,22 @@ class JobManager:
                 storage.rmtree(staging)
 
     # ------------------------------------------------------------ start
-    def start(self, meeting_id):
+    def start(self, meeting_id, agenda=None):
+        """Process the primary agenda (default) or, when `agenda` names it, the consolidated agenda
+        as another agenda version of the same meeting. Supporting documents are always included."""
         folder = storage.meeting_dir(self.config, meeting_id)
         documents = storage.load_sources(self.config, meeting_id)
-        agendas = [d for d in documents if d['role'] == 'primary_agenda']
-        if len(agendas) != 1:
-            raise WorkbenchError('primary_agenda_required', 'Add exactly one primary agenda before processing', 400)
+        if agenda is None:
+            agendas = [d for d in documents if d['role'] == 'primary_agenda']
+            if len(agendas) != 1:
+                raise WorkbenchError('primary_agenda_required', 'Add exactly one primary agenda before processing', 400)
+        else:
+            storage.validate_source_filename(agenda)
+            agendas = [d for d in documents if d['filename'] == agenda]
+            if not agendas:
+                raise WorkbenchError('document_not_found', 'Document not found in this meeting', 404)
+            if agendas[0]['role'] not in ('primary_agenda', 'consolidated_agenda'):
+                raise WorkbenchError('invalid_document_role', 'Only an agenda document can be processed for items', 400)
         supporting = [d for d in documents if d['role'] == 'supporting']
         for doc in agendas + supporting:  # files must still be the bytes that were registered
             path = storage.source_path(self.config, meeting_id, doc['filename'])
@@ -188,9 +198,12 @@ class JobManager:
                    'timeout_seconds': self.timeout,
                    'inputs': [{'filename': d['filename'], 'role': d['role'], 'sha256': d['sha256']}
                               for d in agendas + supporting],
+                   'agenda_document': {'filename': agendas[0]['filename'], 'role': agendas[0]['role'],
+                                       'sha256': agendas[0]['sha256']},
                    'excluded_documents': [{'filename': d['filename'], 'role': d['role'],
-                                           'reason': 'consolidated agenda retained for review; not processed'}
-                                          for d in documents if d['role'] == 'consolidated_agenda'],
+                                           'reason': 'other agenda version; not processed in this run'}
+                                          for d in documents if d['role'] in ('primary_agenda', 'consolidated_agenda')
+                                          and d['filename'] != agendas[0]['filename']],
                    'argv': argv, 'progress': {'stage': 'starting'}, 'events': 0, 'stderr_tail': [],
                    'result': None, 'stats': None, 'error': None, 'returncode': None}
             self._save(job)

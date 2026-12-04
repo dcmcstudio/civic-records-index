@@ -38,6 +38,10 @@ C:\CivicRecords\Workbench\
     runs\run-<time>-<id>\         processor output (manifest.json, structure.json, item-*/) — never modified
     jobs\job-*.json               processing job records (status, progress, errors, statistics)
     reviews.jsonl                 append-only association decisions
+    document-versions.jsonl       append-only version declarations, research metadata, manual source checks
+    item-identities.jsonl         append-only operator identity decisions for later agenda versions
+    research-log.jsonl            append-only log of imported research revisions
+    research\revisions\           imported research records (read-only, never edited or deleted)
     exports\export-<time>-<id>\   research packages
     cache\previews\               page images (safe to delete; regenerated on demand)
 ```
@@ -56,8 +60,9 @@ workbench refuses to start otherwise (`Refusing to start: Workbench data root �
    from the list; opening a meeting never reprocesses it.
 2. **Documents**: select one or more PDFs and give each a role:
    - *Primary agenda* — the full agenda package; exactly one is processed for items.
-   - *Consolidated agenda* — stored, fingerprinted and previewable, but **not** processed or merged with the full
-     agenda (they cannot be assumed to align).
+   - *Consolidated agenda* — stored, fingerprinted and previewable. It is never merged with the full agenda. When a
+     meeting has more than one agenda, **Agenda to process** lets you process the consolidated agenda as another
+     agenda version (a separate run); items are then mapped to the earlier version (see step 7).
    - *Supporting document* — e.g. `AppendixC.pdf`; matched to declared appendices by file name as a candidate.
    Optionally record the official source URL for each file. URLs are metadata only and are never fetched.
    Files are checked for name safety, size, count and a PDF header, then validated (parse, encryption, damage,
@@ -139,6 +144,33 @@ workbench refuses to start otherwise (`Refusing to start: Workbench data root �
    11.8 is exported without descendants). `research-index.json` (schema 1.1) records per item `review`
    (`extraction`, `attachment`, `research`), `appendix_declarations` with their resolution, each supporting
    document's `attachment_status`, and the unchanged processor findings under `processor_findings_audit`.
+   Each export also contains `research-context.json` (the meeting, item keys, item versions and document versions a
+   researcher must copy exactly), `research-record-1.0.schema.json` and `canonical-research-prompt.md`
+   (see [RESEARCH_STANDARD.md](RESEARCH_STANDARD.md)).
+7. **Research** (button next to *Review queue*): the research dialog.
+   - *Import research record*: choose a JSON file that follows `civic-records-index/research-record` 1.0 and
+     confirm it holds **only public-source research**: no Council Office notes, constituent cases, correspondence
+     or confidential information. Automated checks only warn about e-mail addresses, phone numbers and privacy
+     keywords; they cannot prove the file is free of private information. The record is checked against the
+     meeting's exports, runs, document versions, page ranges and item identities. Any error rejects the whole
+     file and nothing is stored. Accepted revisions are stored read-only and never changed. A correction is a new
+     revision (`revision_number` + 1, `supersedes_revision_id`).
+   - Every record starts as **analyzed — unverified**. *Evidence review*, *approval for downstream use* and
+     *release* are **not available in this version**. The approval endpoint refuses every request (fail closed).
+   - *Freshness* is shown separately: *freshness unknown* until you record a **manual source check** after the
+     research; *current as of last manual check* after a check that found no new releases; *update available*,
+     *reconciliation pending*, *stale* or *superseded* when newer versions, identity questions or revisions exist. There is
+     no automated portal monitoring.
+   - *Agenda versions and item identities*: after a second agenda version is processed, each item shows its
+     mapping (unchanged, modified, renumbered, reorganized, added, ambiguous) and removed items are listed.
+     **Ambiguous** items have no identity and cannot be researched until you record a decision (*match* an
+     earlier item or *new item*, with evidence).
+   - *Document versions* (on each document card): set the research role, publication date and source verification
+     status, or declare that a file **supersedes** or **supplements** an earlier version (a note is required).
+     Re-adding identical bytes is refused as *identical content*. Files that share an official URL or file name
+     are shown as release hints for you to decide; the Workbench never decides this itself.
+   - *Draft outputs*: a Council Office briefing draft and a VoterHub editorial draft are generated on request from
+     a revision, marked as unapproved drafts with freshness warnings, and **not saved or sent anywhere**.
 
 ## Limits (defaults for a 16 GB Windows PC)
 
@@ -152,6 +184,7 @@ workbench refuses to start otherwise (`Refusing to start: Workbench data root �
 | `worker_timeout_seconds` | 60 s per preview/text/validation call |
 | `preview_max_width` / `preview_max_pixels` | 1,600 px / 6 megapixels per page image |
 | `preview_cache_max_files` | 5,000 cached page images (oldest pruned) |
+| `research_import_max_kb` | 2,048 KB per research record file |
 
 Example `C:\CivicRecords\Workbench\config.json`: `{"processing_timeout_seconds": 1800, "max_total_mb": 800}`.
 Unknown keys or out-of-range values stop the workbench at start-up with an error.
