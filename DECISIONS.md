@@ -95,3 +95,11 @@ deliberate changes that must pass CI on Windows and Linux and a local benchmark 
 - Financial amounts are exact decimal strings; derived values are recomputed; recommendations are never treated as
   decisions without official outcome evidence.
 - Incremental comparison is a data-contract foundation only: no crawler and no comparison engine in v1.
+
+## 2026-12-04 — Ordering of same-second events
+- Workbench timestamps keep one-second resolution and ids keep their format (stored data and live workspaces stay
+  compatible). Time is never the only ordering key: ties are broken by causal records — the enforced revision
+  chain for research revisions and the append-only source register for document versions and agenda runs — never
+  by random id suffixes or content hashes.
+- When causal order cannot be established, freshness errs towards caution: a same-second release that is not
+  proven to predate the export is reported as `new_release_not_assessed`, never as already reflected.

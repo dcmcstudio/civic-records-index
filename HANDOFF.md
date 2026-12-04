@@ -1,5 +1,5 @@
 # Engineering handoff — Civic Records Index
-Updated: 2026-12-03
+Updated: 2026-12-04
 
 ## State
 New independent public MIT-licensed repository. `main` retains original README/LICENSE/.gitignore (unchanged).
@@ -309,3 +309,37 @@ GovDeals attachment in the live workspace.
 Limits and open points: privacy scanning only warns; source checks are manual; no evidence review or approval
 workflow; identity mapping relies on extracted text (items without text are ambiguous); outputs are drafts only;
 GitHub CI for this branch is reported in the PR.
+
+
+## 2026-12-04 — PR #10 CI remediation (same-second ordering)
+Branch `feature/research-standard-v1`, PR #10 (draft; not merged, not deployed). Implemented by Claude.
+
+Diagnosis: GitHub Actions run 47210104410 (pull_request, `b44f804`) failed on Python 3.11 (ubuntu + windows); the
+companion push run 47210047416 also failed on windows 3.11/3.14 and ubuntu 3.14. Every failure had one root cause:
+workbench timestamps (`storage.timestamp`) have one-second resolution and ids are `<prefix>-<second>-<random hex>`,
+so events in the same second were ordered by a random suffix, a content hash or a strict `>` that treats ties as
+"not newer". Local runs passed by timing; fast CI runners exposed it in stages:
+1. `derive_freshness`: a release registered in the same second as the research export was not flagged
+   (`freshness_unknown` instead of `update_available`).
+2. `list_envelopes` sorted by import id: same-second revisions could swap, so the overview could show revision 2 as
+   the first revision and revision 1 as "latest" (run 47425007055).
+3. `identity.agenda_versions` sorted runs by run id and `versions.build_register`/`release_hints` broke ties by
+   content hash: the original and consolidated agendas could swap, inverting the baseline and every item identity
+   (run 47426197527, 8 failures on ubuntu 3.11).
+4. A test read stored revisions in file-name (import id) order (run 47428727313).
+
+Fixes (commits `9138e73`, `2b81878`, `63870bf`, `941b3c6`): same-second ties now follow causal order — the enforced
+revision chain for research revisions and the append-only source register (ingestion order) for runs and document
+versions. A same-second release is treated as predating the export only when the register places it at or before
+a document the research used or the package contained (export `research-index.json`); otherwise its order is
+unknown and it is flagged `new_release_not_assessed`. No timestamp/id formats, schemas, stored data or tests'
+assertions were changed. 7 new regression tests (deterministic: mocked same-second ids, reversed suffixes/hashes).
+
+Verified 2026-12-04 (Windows, Python 3.14.7, PyMuPDF 1.28.2, `.venv`): processor 67 OK; workbench 168 OK (1 symlink
+skip) = 235. Local stress run with the clock frozen to one second and id suffixes forced to decrease (scratch
+harness, not committed): full workbench suite OK; the old code/test reproduces the CI assertions. Python 3.11 was
+not available locally (CI covers it). GitHub CI on `941b3c6`: push run 47430672828 and pull_request run
+47430680465 both success, all 8 jobs (ubuntu/windows × 3.11/3.14), 235 tests each.
+
+Residual: two processor runs of the *same* agenda started in the same second are still ordered by run id suffix
+(affects only `latest_run_id`); the live December 7 workspace was not touched.

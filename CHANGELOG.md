@@ -100,3 +100,11 @@
   request and never saved.
 - Exports add `research-context.json`, the schema and the canonical prompt as sidecar files.
 - Research UI dialog. 57 new synthetic tests (161 workbench + 67 processor = 228).
+
+## 2026-12-04 — PR #10 CI remediation
+- Fixed nondeterministic ordering of events within the same second (one-second timestamps, random id suffixes) that
+  failed CI run 47210104410 and later runs on fast runners: release freshness against the export snapshot,
+  research revision order, agenda version order and document version/release-hint order now follow causal order
+  (revision chain, append-only source register).
+- One test now orders stored revisions by revision number instead of file name; assertions unchanged.
+- 7 new synthetic regression tests (168 workbench + 67 processor = 235). CI green on `941b3c6`, all 8 jobs.
