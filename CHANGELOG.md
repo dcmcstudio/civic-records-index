@@ -83,3 +83,7 @@
 - CI green on the PR head and on `dev` (Windows + Linux, Python 3.11/3.14; 67 processor + 104 workbench tests). Local
   regression on `dev`: 171 tests, 1 Windows symlink-permission skip.
 - No changes to `main`, no deployment, no database changes, no branches deleted, no workspace data modified.
+
+
+## 2026-12-20 — Coverage accounting candidate (unmerged)
+- Added offline calendar coverage helper and 13 synthetic tests; focused tests passed in isolated scratch, full suite pending CI. No production changes.
