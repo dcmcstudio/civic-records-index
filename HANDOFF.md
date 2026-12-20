@@ -265,3 +265,7 @@ changes; no workspace data touched.
 
 Operator actions still open: restart the Workbench; resolve 7.2 Appendix B in the live workspace (item 7.2 →
 "Resolve with this attachment…"). Remaining limitations as listed in the PR #9 section above.
+
+
+## 2026-12-20 — Offline coverage accounting candidate
+A separate feature branch based on dev cdcdd189 adds tools/coverage_metrics.py and synthetic tests. 13 focused local tests passed; full repo clone was blocked by TLS certificate validation, so integrated CI is pending. Keep PR #10 review SHA unchanged; do not merge or deploy without owner authorization. Next integrate only after reviewer approves the calendar/evidence/denominator contract and discovery adapter is reconciled.
