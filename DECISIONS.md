@@ -78,3 +78,10 @@ deliberate changes that must pass CI on Windows and Linux and a local benchmark 
   `dev` with a merge commit (`c223aa0`) pinned to the reviewed head `f08656d`, matching the PR #7/#8 convention. Effective
   review statuses and appendix-declaration resolution are now part of the controlled local Workbench on `dev`; still
   unverified research tooling, no deployment, `main` unchanged until a separate promotion review.
+
+## 2026-12-20 — Windsor-first competitive reuse pilot
+Owner approved independent functional parity via development-only REA observation, optional Replica
+prototypes and existing CRI components. Preserve summary/evidence workflows and project boundaries.
+Use dependency-free local SQLite FTS5 search candidate with explicit page/version provenance;
+no new production dependency, competitor assets/code/data, credential capture or private API replay.
+Release/merge and wider dependency adoption still require review and authorization.
