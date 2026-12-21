@@ -265,3 +265,12 @@ changes; no workspace data touched.
 
 Operator actions still open: restart the Workbench; resolve 7.2 Appendix B in the live workspace (item 7.2 →
 "Resolve with this attachment…"). Remaining limitations as listed in the PR #9 section above.
+
+## 2026-12-20 — Windsor-first search candidate
+Branch feature/windsor-research-search from dev cdcdd189. Additive local search kernel and synthetic
+tests; see docs/WINDSOR_SEARCH_PILOT.md. Pinned REA 6.8.0 HAR analysis succeeded on synthetic fixture;
+live CDP blocked by missing Chromium binary; no competitor network inspected. PR10/11 remain untouched.
+Next: independent review; reconcile discovery; vetted version-aware adapter and local UI; no merge,
+deployment, public API or data mutation approved. Workbench remains local only.
+
+- Local regression: 81 processor/root tests + 104 Workbench tests passed (185 total); Linux Python 3.12.16.
