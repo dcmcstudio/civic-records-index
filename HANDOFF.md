@@ -265,3 +265,20 @@ changes; no workspace data touched.
 
 Operator actions still open: restart the Workbench; resolve 7.2 Appendix B in the live workspace (item 7.2 →
 "Resolve with this attachment…"). Remaining limitations as listed in the PR #9 section above.
+
+## 2026-12-21 — Index-first local candidate
+Base dev cdcdd189aaeda513b8b95f2d3b9e1c73b322ef87; separate branch
+feature/indexed-meeting-pilot, not merged. See docs/INDEXED_MEETING_PILOT.md.
+Owner approved the automation-first, cost-first direction; PRs #10/#11/#12/#13 remain
+unchanged with no recorded reviews at preflight. Do not treat this batch as integration.
+New CLI indexes original and supporting PDF physical page text and reuses candidate
+outline analysis. On-demand export validates original SHA and ranges; exact-page
+quote check addresses a known file-wide-verifier gap but cannot prove semantics.
+No image export, OCR, Workbench UI, queue, scheduling or source discovery in this batch.
+Only synthetic sources used; C$0 incremental unapproved spend; no paid tools, data import or deployment.
+Next: independent review of pending snapshots, integrate reviewed code, then Workbench
+adapter and version-aware resumable job queue. Preserve live workspace.
+Local Linux Python 3.12.16 with isolated pinned PyMuPDF 1.28.2, Flask 3.1.3,
+Werkzeug 3.1.9: 74 root tests (7 new) and 104 Workbench tests passed (178 total).
+Initial global environment had PyMuPDF 1.26.6; dependency pin test failed until
+isolated pinned environment installed. CI and independent review pending.

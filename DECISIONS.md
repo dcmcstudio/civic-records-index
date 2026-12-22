@@ -78,3 +78,10 @@ deliberate changes that must pass CI on Windows and Linux and a local benchmark 
   `dev` with a merge commit (`c223aa0`) pinned to the reviewed head `f08656d`, matching the PR #7/#8 convention. Effective
   review statuses and appendix-declaration resolution are now part of the controlled local Workbench on `dev`; still
   unverified research tooling, no deployment, `main` unchanged until a separate promotion review.
+
+## 2026-12-21 — Index-first CLI candidate
+Owner approved automation-first, index-first Windsor direction. Implemented additive local
+candidate schema indexed-meeting/1.0; no change to current Workbench or existing package
+schema/default. Physical pages, original hashes and on-demand export; exact-page quote
+check is a lexical candidate only. Adoption into Workbench requires review and integration.
+No new dependency, paid API, scheduler, publication or deployment.
