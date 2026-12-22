@@ -83,3 +83,9 @@
 - CI green on the PR head and on `dev` (Windows + Linux, Python 3.11/3.14; 67 processor + 104 workbench tests). Local
   regression on `dev`: 171 tests, 1 Windows symlink-permission skip.
 - No changes to `main`, no deployment, no database changes, no branches deleted, no workspace data modified.
+
+## 2026-12-21 — Index-first local candidate
+Added tools/indexed_meeting.py, synthetic tests and docs/INDEXED_MEETING_PILOT.md.
+Indexes every original physical page once per invocation without split PDFs, preserves
+candidate structure and source hashes; explicit version-bound range export and exact-page
+quote check. Existing processor and Workbench unchanged. No source imports, spend or deploy.
