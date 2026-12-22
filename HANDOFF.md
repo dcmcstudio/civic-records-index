@@ -265,3 +265,6 @@ changes; no workspace data touched.
 
 Operator actions still open: restart the Workbench; resolve 7.2 Appendix B in the live workspace (item 7.2 →
 "Resolve with this attachment…"). Remaining limitations as listed in the PR #9 section above.
+
+## 2026-12-21 — Combined document tools and multi-provider workflow
+Owner approved index-first default with optional export, integrating the strengths of the user's Civic Agenda Tools into CRI without a parallel product. See docs/MULTI_PROVIDER_WORKFLOW.md for exact archive provenance, comparison and verification findings, proposed role routing, benchmark and next steps. 21 supplied synthetic checks passed; extra tests exposed exact-page and summary semantic gaps. All PR #10/11/12 CI green as checked Dec 21, independent reviews pending; no existing review head changed. Resolve review and merge approvals before integration; begin with indexed page/range adapter and verification. No code changes, imports, publication, deployment or additional spending in this docs-only candidate.

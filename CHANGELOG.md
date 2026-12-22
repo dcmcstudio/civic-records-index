@@ -83,3 +83,6 @@
 - CI green on the PR head and on `dev` (Windows + Linux, Python 3.11/3.14; 67 processor + 104 workbench tests). Local
   regression on `dev`: 171 tests, 1 Windows symlink-permission skip.
 - No changes to `main`, no deployment, no database changes, no branches deleted, no workspace data modified.
+
+## 2026-12-21 — Combined document tools and model routing
+Documented owner-approved reuse/index-first design, independently verified synthetic tests and adversarial findings, model routing pilot and evaluation, exact handoff/next steps; docs-only proposal, no application changes or release.

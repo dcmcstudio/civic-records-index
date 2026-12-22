@@ -78,3 +78,6 @@ deliberate changes that must pass CI on Windows and Linux and a local benchmark 
   `dev` with a merge commit (`c223aa0`) pinned to the reviewed head `f08656d`, matching the PR #7/#8 convention. Effective
   review statuses and appendix-declaration resolution are now part of the controlled local Workbench on `dev`; still
   unverified research tooling, no deployment, `main` unchanged until a separate promotion review.
+
+## 2026-12-21 — Index-first combined tools and provider-neutral workflow
+Owner approved integrating the Civic Agenda Tools strengths into existing CRI; index original/versioned pages and text by default, retain on-demand split/export; adopt change, visual and historic reference features subject to review. Preserve existing provenance and security safeguards; no dual production DB. Use all three existing subscriptions according to task suitability, deterministic code first and portable handoffs, with candidate model roles and benchmarks in docs/MULTI_PROVIDER_WORKFLOW.md. No paid API or deployment authorized; model superiority not established.

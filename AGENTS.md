@@ -19,3 +19,6 @@ Build an open-source, source-first municipal public-records index. Pilot Windsor
 
 ## Continuity
 Update HANDOFF.md after material engineering changes, CHANGELOG.md for completed work and DECISIONS.md for durable choices. Claude and Gemini entry files refer here; do not duplicate rules. Reference the canonical ChatGPT Library /Projects/civic-records-index/ for cross-chat context; repository and Git are authoritative for code state.
+
+## Multi-provider task routing
+For Windsor development and research, follow `docs/MULTI_PROVIDER_WORKFLOW.md` (approved direction, pilot routing). Deterministic parsing/rendering/extraction first; model selection by task and measured quality; manual existing subscriptions only within allowance. One writing agent at a time; independent snapshot reviews and explicit human release approval. Record handoffs in repo without real municipal documents or private or secret data.
