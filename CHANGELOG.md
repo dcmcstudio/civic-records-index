@@ -88,3 +88,6 @@
 Documented owner-approved reuse/index-first design, independently verified synthetic tests and adversarial findings, model routing pilot and evaluation, exact handoff/next steps; docs-only proposal, no application changes or release.
 ## 2026-12-21 — Cost-first operating constraint
 Recorded binding owner cost restriction, C$0 unapproved incremental spend, free/local first, bounded existing plan usage, prior approval and fail-closed cost gates. Documentation only; no runtime or billing settings changed.
+
+## 2026-12-21 — Automation-first direction
+Recorded automation-first owner direction and proposed staged local workflow, queue/logging, safeguards and test gates. No runtime or scheduler changes.
